@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -11,14 +12,21 @@ import { testConnection, pool } from './config/db.js';
 
 const app = express();
 
-// Trust reverse proxy headers (Render, Heroku, AWS ALB) for secure cookies and accurate client IP
-app.set('trust proxy', 1);
+// Trust only explicitly configured reverse proxy addresses.
+app.set('trust proxy', config.trustProxy);
 
 // Security headers (X-Content-Type-Options, X-Frame-Options, HSTS, etc.)
 app.use(helmet());
 
-// Configure CORS restricted to allowed origins (no wildcard)
-// Supports single origin string or array of origins for production
+// CORS response headers alone do not block state changes.
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  const origin = req.get('Origin');
+  if (origin && !config.corsOrigins.includes(origin)) {
+    return res.status(403).json({ success: false, message: 'Origin not allowed.' });
+  }
+  next();
+});
 app.use(
   cors({
     origin: config.corsOrigins,
@@ -26,15 +34,12 @@ app.use(
   })
 );
 
-// JSON body parsing middleware with size limit to prevent memory exhaustion
-// 5000 chars of UTF-8 text ≈ 15KB; 16kb provides comfortable headroom
-app.use(express.json({ limit: '16kb' }));
+// Allow room for 5,000 JSON-escaped characters.
+app.use('/api', globalApiLimiter);
+app.use(express.json({ limit: '32kb' }));
 
 // Parse HTTP cookies (used for httpOnly JWT authentication)
 app.use(cookieParser());
-
-// Global API rate limiter — broad protection for all /api/* routes
-app.use('/api', globalApiLimiter);
 
 // Mount modular API routes under /api
 app.use('/api', apiRouter);
@@ -46,32 +51,28 @@ app.use(notFound);
 app.use(errorHandler);
 
 // Start HTTP server when executed directly
-if (process.argv[1] && process.argv[1].endsWith('server.js')) {
-  const server = app.listen(config.port, async () => {
+if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
+  const server = app.listen(config.port, config.host, async () => {
     console.log(`SpeechEngine API running on port ${config.port}`);
     if (config.databaseUrl) {
       try {
-        const dbInfo = await testConnection();
-        console.log(`Connected to Supabase PostgreSQL (${dbInfo.host}:${dbInfo.port}/${dbInfo.database})`);
+        await testConnection();
+        console.log('PostgreSQL connected.');
       } catch (err) {
-        console.error(`Database connection check failed: ${err.message}`);
+        console.error('Database connection check failed.', err.code);
       }
     }
   });
 
-  // Handle graceful termination
-  const handleShutdown = async () => {
-    if (pool) {
-      await pool.end().catch(() => {});
-    }
-    server.close(() => {
-      process.exit(0);
+  // Drain active HTTP requests before closing their database pool.
+  const handleShutdown = () => {
+    server.close(async () => {
+      await pool?.end();
     });
   };
 
-  process.on('SIGTERM', handleShutdown);
-  process.on('SIGINT', handleShutdown);
+  process.once('SIGTERM', handleShutdown);
+  process.once('SIGINT', handleShutdown);
 }
-
 
 export default app;

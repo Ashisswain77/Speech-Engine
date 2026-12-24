@@ -3,7 +3,7 @@ import { Outlet } from 'react-router-dom';
 import Header from './Header';
 import Sidebar from './Sidebar';
 
-export default function AppShell({ onSelectTab, children }) {
+export default function AppShell() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   return (
@@ -12,13 +12,11 @@ export default function AppShell({ onSelectTab, children }) {
       <Header 
         onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
         isSidebarOpen={isSidebarOpen}
-        onSelectTab={onSelectTab}
       />
 
       <div className="flex-1 flex overflow-hidden relative">
         {/* Animated Off-Canvas Sidebar */}
         <Sidebar
-          onSelectTab={onSelectTab}
           isOpen={isSidebarOpen}
           onClose={() => setIsSidebarOpen(false)}
         />
@@ -26,7 +24,7 @@ export default function AppShell({ onSelectTab, children }) {
         {/* Main Content Area */}
         <main className="flex-1 overflow-y-auto min-w-0 bg-slate-50/50 dark:bg-slate-950">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8">
-            {children || <Outlet />}
+            <Outlet />
           </div>
         </main>
       </div>

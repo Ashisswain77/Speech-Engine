@@ -1,4 +1,5 @@
-import { test, describe, it, before, after } from 'node:test';
+import { setTtsProviderOverride, resetTtsProviderOverride } from '../services/tts.service.js';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import app from '../server.js';
 import {
@@ -11,6 +12,12 @@ describe('GET /api/voices & Voice Normalization Tests', () => {
   let baseUrl;
 
   before(async () => {
+    setTtsProviderOverride({
+      async getVoices() {
+        const voices = [normalizeElevenLabsVoice({ name: 'Sarah', voice_id: 'fixture' })];
+        return { success: true, statusCode: 200, data: { voices, languages: deriveLanguagesFromVoices(voices) } };
+      },
+    });
     await new Promise((resolve) => {
       server = app.listen(0, () => {
         const port = server.address().port;
@@ -21,6 +28,7 @@ describe('GET /api/voices & Voice Normalization Tests', () => {
   });
 
   after(async () => {
+    resetTtsProviderOverride();
     await new Promise((resolve) => {
       server.close(resolve);
     });

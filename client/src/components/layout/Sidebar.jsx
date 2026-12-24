@@ -10,7 +10,7 @@ import {
   HelpCircle
 } from 'lucide-react';
 
-export default function Sidebar({ isOpen, onClose, onSelectTab }) {
+export default function Sidebar({ isOpen, onClose }) {
   // Close drawer on Escape key
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -26,7 +26,7 @@ export default function Sidebar({ isOpen, onClose, onSelectTab }) {
   const exploreItems = [
     { 
       id: 'create', 
-      path: '/',
+      path: '/create',
       label: 'Create Speech', 
       icon: Sparkles,
     },
@@ -110,10 +110,7 @@ export default function Sidebar({ isOpen, onClose, onSelectTab }) {
                       key={item.id}
                       to={item.path}
                       end
-                      onClick={() => {
-                        onClose();
-                        if (onSelectTab) onSelectTab(item.id);
-                      }}
+                      onClick={onClose}
                       className={({ isActive }) => `
                         group w-full flex items-center justify-between py-3.5 px-3 rounded-xl transition-all duration-150 text-left
                         ${isActive 
@@ -133,19 +130,9 @@ export default function Sidebar({ isOpen, onClose, onSelectTab }) {
                             <span className="text-[16px] sm:text-[17px] font-medium tracking-tight truncate">
                               {item.label}
                             </span>
-                            {item.badge && (
-                              <span className="font-mono text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-md bg-brand-600 text-white">
-                                {item.badge}
-                              </span>
-                            )}
                           </div>
 
                           <div className="flex items-center gap-2 flex-shrink-0">
-                            {item.count && (
-                              <span className="font-mono text-xs px-2 py-0.5 rounded-full font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                                {item.count}
-                              </span>
-                            )}
                             <ChevronRight className="w-4 h-4 text-slate-400 dark:text-slate-500 group-hover:text-slate-800 dark:group-hover:text-white group-hover:translate-x-0.5 transition-all" />
                           </div>
                         </>
@@ -162,10 +149,10 @@ export default function Sidebar({ isOpen, onClose, onSelectTab }) {
         <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40">
           <div className="flex items-center justify-between px-2 text-xs text-slate-400 dark:text-slate-500">
             <span className="font-medium">SpeechEngine Studio</span>
-            <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 cursor-pointer transition-colors">
+            <a href="https://github.com/Ashisswain77/Speech-Engine#readme" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 cursor-pointer transition-colors">
               <HelpCircle className="w-3.5 h-3.5" />
               <span>Docs</span>
-            </div>
+            </a>
           </div>
         </div>
       </aside>

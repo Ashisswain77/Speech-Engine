@@ -8,52 +8,9 @@ import {
   RefreshCw
 } from 'lucide-react';
 
-export const LANGUAGES = [
-  { id: 'en-US', name: 'English (US)', flag: '🇺🇸', native: 'English' },
-  { id: 'hi-IN', name: 'Hindi', flag: '🇮🇳', native: 'हिन्दी' },
-  { id: 'gu-IN', name: 'Gujarati', flag: '🇮🇳', native: 'ગુજરાતી' },
-  { id: 'mr-IN', name: 'Marathi', flag: '🇮🇳', native: 'मराठी' },
-  { id: 'es-ES', name: 'Spanish', flag: '🇪🇸', native: 'Español' },
-  { id: 'fr-FR', name: 'French', flag: '🇫🇷', native: 'Français' },
-  { id: 'de-DE', name: 'German', flag: '🇩🇪', native: 'Deutsch' },
-];
-
-export const VOICES = {
-  'en-US': [
-    { id: 'sarah', name: 'Sarah', gender: 'Female', accent: 'American', style: 'Conversational', tag: 'Neural' },
-    { id: 'david', name: 'David', gender: 'Male', accent: 'American', style: 'Authoritative', tag: 'Studio' },
-    { id: 'sonia', name: 'Sonia', gender: 'Female', accent: 'British', style: 'Expressive', tag: 'Neural' },
-    { id: 'marcus', name: 'Marcus', gender: 'Male', accent: 'Australian', style: 'Warm & Deep', tag: 'Studio' },
-  ],
-  'hi-IN': [
-    { id: 'priya', name: 'Priya', gender: 'Female', accent: 'Indian', style: 'Natural', tag: 'Neural' },
-    { id: 'aarav', name: 'Aarav', gender: 'Male', accent: 'Indian', style: 'Warm', tag: 'Studio' },
-  ],
-  'gu-IN': [
-    { id: 'diya', name: 'Diya', gender: 'Female', accent: 'Gujarati', style: 'Natural', tag: 'Neural' },
-    { id: 'karan', name: 'Karan', gender: 'Male', accent: 'Gujarati', style: 'Clear', tag: 'Studio' },
-  ],
-  'mr-IN': [
-    { id: 'ananya', name: 'Ananya', gender: 'Female', accent: 'Marathi', style: 'Natural', tag: 'Neural' },
-    { id: 'rohan', name: 'Rohan', gender: 'Male', accent: 'Marathi', style: 'Expressive', tag: 'Studio' },
-  ],
-  'es-ES': [
-    { id: 'elena', name: 'Elena', gender: 'Female', accent: 'Castilian', style: 'Conversational', tag: 'Neural' },
-    { id: 'carlos', name: 'Carlos', gender: 'Male', accent: 'Castilian', style: 'Clear', tag: 'Studio' },
-  ],
-  'fr-FR': [
-    { id: 'chloe', name: 'Chloé', gender: 'Female', accent: 'Parisian', style: 'Warm & Soft', tag: 'Neural' },
-    { id: 'lucas', name: 'Lucas', gender: 'Male', accent: 'Parisian', style: 'Narrative', tag: 'Studio' },
-  ],
-  'de-DE': [
-    { id: 'hannah', name: 'Hannah', gender: 'Female', accent: 'Standard', style: 'Crisp', tag: 'Neural' },
-    { id: 'felix', name: 'Felix', gender: 'Male', accent: 'Standard', style: 'Professional', tag: 'Studio' },
-  ],
-};
-
 export default function VoiceSettings({
-  languages: dynamicLanguages = null,
-  voices: dynamicVoices = null,
+  languages: effectiveLanguages,
+  voices: currentVoices,
   isLoadingVoices = false,
   voiceError = null,
   onRetryVoices = null,
@@ -62,24 +19,6 @@ export default function VoiceSettings({
   selectedVoice = 'sarah',
   onSelectVoice,
 }) {
-
-  // Use dynamic languages if available, else static fallback
-  const effectiveLanguages = (dynamicLanguages && dynamicLanguages.length > 0)
-    ? dynamicLanguages
-    : LANGUAGES;
-
-  // Derive voices for the selected language
-  let currentVoices = [];
-  if (dynamicVoices && dynamicVoices.length > 0) {
-    currentVoices = dynamicVoices.filter(
-      (v) => v.language === selectedLanguage || (Array.isArray(v.supportedLanguages) && v.supportedLanguages.includes(selectedLanguage))
-    );
-    if (currentVoices.length === 0) {
-      currentVoices = dynamicVoices.filter((v) => v.language === 'en-US') || dynamicVoices;
-    }
-  } else {
-    currentVoices = VOICES[selectedLanguage] || VOICES['en-US'];
-  }
 
   const activeVoiceObj = currentVoices.find((v) => v.id === selectedVoice) || currentVoices[0];
   const activeLangObj = effectiveLanguages.find((l) => l.id === selectedLanguage) || effectiveLanguages[0];
@@ -91,7 +30,7 @@ export default function VoiceSettings({
         <div className="flex items-center justify-between p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 text-xs text-amber-800 dark:text-amber-300">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600 dark:text-amber-400" />
-            <span>Could not refresh voice catalog from provider ({voiceError}). Using cached catalog.</span>
+            <span>Could not refresh voice catalog from provider ({voiceError}). Using built-in choices.</span>
           </div>
           {onRetryVoices && (
             <button
@@ -127,25 +66,7 @@ export default function VoiceSettings({
               id="language-select"
               value={selectedLanguage}
               disabled={isLoadingVoices && effectiveLanguages.length === 0}
-              onChange={(e) => {
-                const newLang = e.target.value;
-                if (onSelectLanguage) onSelectLanguage(newLang);
-
-                let availableVoices = [];
-                if (dynamicVoices && dynamicVoices.length > 0) {
-                  availableVoices = dynamicVoices.filter(
-                    (v) => v.language === newLang || (Array.isArray(v.supportedLanguages) && v.supportedLanguages.includes(newLang))
-                  );
-                } else {
-                  availableVoices = VOICES[newLang] || [];
-                }
-
-                // Only reset voice if the current selection is not available for the new language
-                const currentVoiceValid = availableVoices.some((v) => v.id === selectedVoice);
-                if (!currentVoiceValid && availableVoices.length > 0 && onSelectVoice) {
-                  onSelectVoice(availableVoices[0].id);
-                }
-              }}
+              onChange={(e) => onSelectLanguage(e.target.value)}
               className="w-full appearance-none bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-sm font-medium rounded-xl py-2.5 pl-3.5 pr-10 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 cursor-pointer"
             >
               {effectiveLanguages.map((lang) => (

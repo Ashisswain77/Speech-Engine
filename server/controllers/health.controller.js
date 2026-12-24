@@ -8,5 +8,3 @@ export const getHealth = (_req, res) => {
     message: 'SpeechEngine API is running',
   });
 };
-
-export default { getHealth };

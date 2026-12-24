@@ -1,29 +1,11 @@
-/**
- * SpeechEngine TTS Service
- *
- * Provider-independent business logic layer.
- * Clearly separates:
- *   1. SpeechEngine request validation
- *   2. SpeechEngine normalization
- *   3. Provider interaction (Day 10)
- *
- * Day 10: ElevenLabs provider adapter is plugged in
- *         via elevenlabsProvider.synthesize(normalized).
- */
-
 import {
   elevenlabsProvider,
   LOCALE_METADATA,
   dynamicVoiceRegistry,
+  voiceLocales,
 } from './providers/elevenlabs.provider.js';
 
-// ---------------------------------------------------------------------------
-// Supported voice catalog (provider-independent SpeechEngine identifiers)
-//
-// Centralized here so Day 10 can replace this with a provider-backed
-// authoritative catalog without touching routes or controllers.
-// ---------------------------------------------------------------------------
-
+// Static choices remain available when the provider catalog cannot load.
 const SUPPORTED_LANGUAGES = new Set([
   'en-US', 'hi-IN', 'gu-IN', 'mr-IN', 'es-ES', 'fr-FR', 'de-DE',
 ]);
@@ -87,18 +69,27 @@ function validate(body) {
     }
   }
 
+  if (typeof body.text === 'string' && body.text.includes('\0')) errors.push('Text contains invalid characters.');
+  for (const field of ['language', 'voice']) {
+    if (body[field] != null && (typeof body[field] !== 'string' || body[field].length > 50)) {
+      errors.push('Invalid ' + field + '.');
+    }
+  }
+  if (errors.length) return errors;
+
   // --- language (optional) ---
   const language = resolveOptionalString(body.language, DEFAULTS.language);
 
-  const isKnownLanguage = SUPPORTED_LANGUAGES.has(language) || Boolean(LOCALE_METADATA[language]);
+  const voice = resolveOptionalString(body.voice, DEFAULTS.voice).toLowerCase();
+  const advertised = voiceLocales.get(voice)?.has(language);
+  const isKnownLanguage = advertised || SUPPORTED_LANGUAGES.has(language) || Object.hasOwn(LOCALE_METADATA, language);
   if (!isKnownLanguage) {
     errors.push(`Unsupported language: "${language}". Supported: ${[...SUPPORTED_LANGUAGES].join(', ')}.`);
   }
 
-  // --- voice (optional, must match language) ---
-  const voice = resolveOptionalString(body.voice, DEFAULTS.voice).toLowerCase();
+  if (advertised) return errors;
 
-  const languageVoices = VOICES_BY_LANGUAGE[language];
+  const languageVoices = Object.hasOwn(VOICES_BY_LANGUAGE, language) ? VOICES_BY_LANGUAGE[language] : undefined;
   const isCatalogVoice = languageVoices && languageVoices.has(voice);
   const isDynamicVoice = dynamicVoiceRegistry.has(voice);
 
@@ -135,24 +126,6 @@ function normalize(body) {
     voice: resolveOptionalString(body.voice, DEFAULTS.voice).toLowerCase(),
   };
 }
-
-// ---------------------------------------------------------------------------
-// 3. Provider Interaction (Day 10)
-// ---------------------------------------------------------------------------
-
-// Day 10: Import and call the configured provider adapter here.
-// Example future structure:
-//
-//   import provider from './providers/elevenlabs.provider.js';
-//   const result = await provider.synthesize(normalized);
-//
-// The provider adapter will:
-//   - Map SpeechEngine voice ID → provider voice ID
-//   - Return audio data and metadata
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 /**
  * Resolve an optional string field, falling back to a default.
@@ -206,7 +179,8 @@ export async function synthesize(payload, options = {}) {
 
   // 3. Provider interaction (ElevenLabs adapter or test override)
   const provider = options.provider || providerOverride || elevenlabsProvider;
-  return await provider.synthesize(normalized, options);
+  const result = await provider.synthesize(normalized, options);
+  return result.success ? { ...result, normalized } : result;
 }
 
 /**
@@ -216,11 +190,22 @@ export async function synthesize(payload, options = {}) {
  * @param {object} [options={}] - Optional injection for testing
  * @returns {Promise<{ success: boolean, statusCode: number, data?: { voices: Array, languages: Array }, message?: string }>}
  */
+let catalog;
+let catalogExpires = 0;
+let pendingCatalog;
+
 export async function getVoices(options = {}) {
   const provider = options.provider || providerOverride || elevenlabsProvider;
-  return await provider.getVoices(options);
+  if (providerOverride || Object.keys(options).length) return provider.getVoices(options);
+  if (catalog && Date.now() < catalogExpires) return catalog;
+  pendingCatalog ??= provider.getVoices().then((result) => {
+    if (result.success) {
+      catalog = result;
+      catalogExpires = Date.now() + 5 * 60_000;
+    }
+    return result;
+  }).finally(() => { pendingCatalog = null; });
+  return pendingCatalog;
 }
 
 export { validate, normalize };
-export default { synthesize, validate, normalize, getVoices, setTtsProviderOverride, resetTtsProviderOverride };
-

@@ -1,10 +1,3 @@
-/**
- * API Service Layer for Vocalis Frontend
- * 
- * Provides a centralized, lightweight fetch wrapper using native browser fetch().
- * Prepared for future backend integration (Day 8).
- */
-
 // Base URL configured from Vite environment variables without hardcoded endpoints
 export const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL || '';
 
@@ -114,41 +107,25 @@ export const api = {
     body: typeof body === 'string' ? body : JSON.stringify(body),
   }),
 
-  put: (endpoint, body, options = {}) => apiFetch(endpoint, {
-    ...options,
-    method: 'PUT',
-    body: typeof body === 'string' ? body : JSON.stringify(body),
-  }),
-
   delete: (endpoint, options = {}) => apiFetch(endpoint, { ...options, method: 'DELETE' }),
 };
 
-/**
- * FUTURE BACKEND SERVICE LAYER STUBS (Scheduled for Day 7 / Day 8)
- * 
- * These define future endpoint contracts without implementing them or connecting real TTS.
- */
+async function readAudio(response) {
+  if (response.headers.get('content-type')?.split(';')[0] !== 'audio/mpeg') {
+    throw new ApiError('The server returned an invalid audio response.');
+  }
+  const blob = await response.blob();
+  if (!blob.size) throw new ApiError('The server returned an empty recording.');
+  return blob;
+}
+
 export const ttsService = {
   // GET /api/voices
-  getVoices: async () => {
-    const res = await api.get('/api/voices');
+  getVoices: async (signal) => {
+    const res = await api.get('/api/voices', { signal });
     return res?.data || res;
   },
 
-  // POST /api/tts (legacy JSON response)
-  generateSpeech: async (payload) => {
-    return await api.post('/api/tts', payload);
-  },
-
-  /**
-   * POST /api/tts — Day 11 audio binary variant.
-   *
-   * Returns: Blob (audio/mpeg) on success.
-   * Throws:  ApiError with parsed JSON message on failure.
-   *
-   * @param {object} payload - { text, language, voice }
-   * @returns {Promise<Blob>} MP3 audio blob
-   */
   generateSpeechAudio: async (payload) => {
     const url = `${API_BASE_URL.replace(/\/$/, '')}/api/tts`;
 
@@ -188,7 +165,7 @@ export const ttsService = {
     }
 
     // Success: return the audio as a Blob and the persisted PostgreSQL speech UUID
-    const audioBlob = await response.blob();
+    const audioBlob = await readAudio(response);
     const speechId = response.headers.get('X-Speech-Id') || null;
 
     return {
@@ -198,30 +175,30 @@ export const ttsService = {
   },
 
   // GET /api/history
-  getHistory: async () => {
-    const res = await api.get('/api/history');
+  getHistory: async ({ signal, cursor, favoritesOnly } = {}) => {
+    const params = new URLSearchParams(cursor || {});
+    if (favoritesOnly) params.set('favorites', 'true');
+    const res = await api.get('/api/history' + (params.size ? '?' + params : ''), { signal });
     return res?.data || res;
   },
 
   // POST /api/history/:id/favorite
   favoriteSpeech: async (id) => {
-    return await api.post(`/api/history/${id}/favorite`, {});
+    return await api.post(`/api/history/${encodeURIComponent(id)}/favorite`, {});
   },
 
   // DELETE /api/history/:id/favorite
   unfavoriteSpeech: async (id) => {
-    return await api.delete(`/api/history/${id}/favorite`);
+    return await api.delete(`/api/history/${encodeURIComponent(id)}/favorite`);
   },
 
   // DELETE /api/history/:id
   deleteHistoryItem: async (id) => {
-    return await api.delete(`/api/history/${id}`);
+    return await api.delete(`/api/history/${encodeURIComponent(id)}`);
   },
 
   // GET /api/history/:id/audio (Phase 4 historical audio playback)
-  getSpeechAudio: async (id) => {
-    return await getSpeechAudio(id);
-  },
+  getSpeechAudio,
 };
 
 /**
@@ -232,7 +209,7 @@ export const ttsService = {
  * @param {string} id - Speech record UUID
  * @returns {Promise<Blob>} Raw audio/mpeg Blob
  */
-export async function getSpeechAudio(id) {
+export async function getSpeechAudio(id, signal) {
   if (!id || typeof id !== 'string') {
     throw new ApiError('Invalid speech ID for audio playback.', { status: 400 });
   }
@@ -243,6 +220,7 @@ export async function getSpeechAudio(id) {
   try {
     response = await fetch(url, {
       method: 'GET',
+      signal,
       credentials: 'include',
       headers: {
         'Accept': 'audio/mpeg, application/json',
@@ -284,7 +262,7 @@ export async function getSpeechAudio(id) {
   }
 
   // Success: return raw audio binary as a Blob
-  return await response.blob();
+  return readAudio(response);
 }
 
 

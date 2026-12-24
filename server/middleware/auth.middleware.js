@@ -42,7 +42,7 @@ export async function requireAuth(req, res, next) {
     let decoded;
     try {
       decoded = verifyToken(token);
-    } catch (err) {
+    } catch {
       return res.status(401).json({
         success: false,
         message: 'Invalid or expired authentication token.',
@@ -73,7 +73,3 @@ export async function requireAuth(req, res, next) {
     next(err);
   }
 }
-
-export default {
-  requireAuth,
-};

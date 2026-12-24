@@ -4,7 +4,7 @@ import {
   updateSpeechFavoriteByIdAndUserId,
   getSpeechAudioReferenceByIdAndUserId,
 } from '../repositories/speech.repository.js';
-import { deleteSpeechAudio } from './storage.service.js';
+import { deleteSpeechAudio, isOwnedAudioPath } from './storage.service.js';
 
 /**
  * History Service
@@ -15,16 +15,20 @@ import { deleteSpeechAudio } from './storage.service.js';
  * @param {string} userId - Authoritative authenticated user UUID from req.user.id
  * @returns {Promise<object>} Service result with items array
  */
-export async function getUserHistory(userId) {
-  const items = await findSpeechesByUserId(userId);
+export async function getUserHistory(userId, page) {
+  const { items, nextCursor } = await findSpeechesByUserId(userId, page);
 
   // Strip internal userId from each item before returning to the client
-  const sanitized = items.map(({ userId: _uid, ...rest }) => rest);
+  const sanitized = items.map(({ userId: _uid, audioUrl, ...item }) => ({
+    ...item,
+    audioUrl: audioUrl ? '/api/history/' + item.id + '/audio' : null,
+  }));
 
   return {
     success: true,
     data: {
       items: sanitized,
+      nextCursor,
     },
   };
 }
@@ -37,7 +41,7 @@ export async function getUserHistory(userId) {
  *
  * Partial-failure behaviour:
  *   - Storage deletion fails → DB row is preserved, 500 returned.
- *   - Storage deletion succeeds but DB deletion fails → audio is orphaned,
+ *   - Storage deletion succeeds but DB deletion fails → DB reference is stale,
  *     500 returned with an explanatory message. No unsafe rollback attempted.
  *   - Storage object already missing → Supabase remove() is idempotent and
  *     returns success, so DB deletion proceeds normally.
@@ -63,6 +67,9 @@ export async function deleteUserSpeech(speechId, userId) {
 
   // 2. If audio_url exists, delete the storage object first
   if (speechRef.audioUrl) {
+    if (!isOwnedAudioPath(speechRef.audioUrl, userId)) {
+      return { success: false, statusCode: 500, message: 'Invalid speech audio reference.' };
+    }
     const storageResult = await deleteSpeechAudio({ storagePath: speechRef.audioUrl });
 
     if (!storageResult.success) {
@@ -81,7 +88,7 @@ export async function deleteUserSpeech(speechId, userId) {
 
   if (!deleted) {
     // DB deletion failed after storage was already deleted (if audio existed).
-    // This is a partial-failure edge case. The audio file may now be orphaned,
+    // This is a partial-failure edge case. The database reference is now stale,
     // but we cannot safely re-upload it. Report the failure honestly.
     console.error('[HistoryService] DB deletion failed for speech %s after storage cleanup.', speechId);
     return {
@@ -124,5 +131,3 @@ export async function setUserSpeechFavorite(speechId, userId, isFavorite) {
     },
   };
 }
-
-export default { getUserHistory, deleteUserSpeech, setUserSpeechFavorite };

@@ -16,7 +16,6 @@ describe('GET /api/history/:id/audio Integration Tests (Phase 3)', () => {
   let userACookie;
 
   let userB;
-  let userBCookie;
 
   let userASpeechWithAudio;
   let userASpeechWithoutAudio;
@@ -33,7 +32,7 @@ describe('GET /api/history/:id/audio Integration Tests (Phase 3)', () => {
     // 0. Set mock storage client for isolated automated testing
     setStorageClientOverride({
       storage: {
-        from: (bucket) => ({
+        from: () => ({
           upload: async (path, buffer) => {
             uploadedStorage.set(path, buffer);
             return { data: { path }, error: null };
@@ -95,7 +94,6 @@ describe('GET /api/history/:id/audio Integration Tests (Phase 3)', () => {
     });
 
     userACookie = `${COOKIE_NAME}=${generateToken(userA)}`;
-    userBCookie = `${COOKIE_NAME}=${generateToken(userB)}`;
 
     // 3. Create speech records
     // User A: Speech with audio_url

@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Hero from '../components/speech/Hero';
 import TextEditor from '../components/speech/TextEditor';
-import VoiceSettings, { LANGUAGES, VOICES } from '../components/speech/VoiceSettings';
+import { useVoicePreferences } from '../hooks/useVoicePreferences';
+import VoiceSettings from '../components/speech/VoiceSettings';
 import GenerateButton from '../components/speech/GenerateButton';
 import AudioResult from '../components/speech/AudioResult';
 import EmptyAudioState from '../components/speech/EmptyAudioState';
@@ -12,14 +13,13 @@ import { ttsService } from '../services/api';
 export default function CreateSpeechPage() {
   // 1. Initial Default State: Strictly Clean & Empty
   const [text, setText] = useState(''); // Empty initial state as requested
-  const [selectedLanguage, setSelectedLanguage] = useState('en-US');
-  const [selectedVoice, setSelectedVoice] = useState('sarah');
-
-  // Dynamic voice catalog from backend API
-  const [languages, setLanguages] = useState([]);
-  const [voices, setVoices] = useState([]);
-  const [isLoadingVoices, setIsLoadingVoices] = useState(true);
-  const [voiceError, setVoiceError] = useState(null);
+  const {
+    languages, voices, language, voice, setLanguage, setVoice,
+    loading: isLoadingVoices, voiceError, retry: fetchVoices,
+  } = useVoicePreferences();
+  const selectedLanguage = language.id;
+  const selectedVoice = voice?.id;
+  const [clip, setClip] = useState(null);
 
   // 2. Output & Loading States
   const [audioState, setAudioState] = useState('empty'); // 'empty' | 'generated' | 'loading'
@@ -74,114 +74,6 @@ export default function CreateSpeechPage() {
   }, []);
 
 
-  // Ensure selectedVoice is always valid for selectedLanguage.
-  // This is the authoritative guard — catches dropdown changes, async loads, retries, and dev inspector.
-  useEffect(() => {
-    if (voices.length === 0) return; // No catalog yet — skip until voices load
-
-    const availableForLang = voices.filter(
-      (v) => v.language === selectedLanguage || (Array.isArray(v.supportedLanguages) && v.supportedLanguages.includes(selectedLanguage))
-    );
-
-    if (availableForLang.length === 0) return; // Defensive — no voices for this language
-
-    const isCurrentVoiceValid = availableForLang.some((v) => v.id === selectedVoice);
-    if (!isCurrentVoiceValid) {
-      setSelectedVoice(availableForLang[0].id);
-    }
-  }, [selectedLanguage, voices, selectedVoice]);
-
-  // Fetch dynamic voice catalog from backend GET /api/voices
-  const fetchVoices = useCallback(async () => {
-    setIsLoadingVoices(true);
-    setVoiceError(null);
-    try {
-      const data = await ttsService.getVoices();
-      const fetchedVoices = data?.voices || [];
-      const fetchedLanguages = data?.languages || [];
-
-      setVoices(fetchedVoices);
-      setLanguages(fetchedLanguages);
-
-      if (fetchedLanguages.length > 0) {
-        setSelectedLanguage((prevLang) => {
-          const exists = fetchedLanguages.some((l) => l.id === prevLang);
-          const newLang = exists ? prevLang : fetchedLanguages[0].id;
-
-          // Auto-select first voice for language
-          const matchingVoices = fetchedVoices.filter(
-            (v) => v.language === newLang || (Array.isArray(v.supportedLanguages) && v.supportedLanguages.includes(newLang))
-          );
-          if (matchingVoices.length > 0) {
-            setSelectedVoice((prevVoice) => {
-              const voiceExists = matchingVoices.some((v) => v.id === prevVoice);
-              return voiceExists ? prevVoice : matchingVoices[0].id;
-            });
-          }
-          return newLang;
-        });
-      }
-    } catch (err) {
-      setVoiceError(err.message || 'Failed to load voices from server');
-    } finally {
-      setIsLoadingVoices(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    ttsService.getVoices()
-      .then((data) => {
-        if (!active) return;
-        const fetchedVoices = data?.voices || [];
-        const fetchedLanguages = data?.languages || [];
-        setVoices(fetchedVoices);
-        setLanguages(fetchedLanguages);
-
-        if (fetchedLanguages.length > 0) {
-          setSelectedLanguage((prevLang) => {
-            const exists = fetchedLanguages.some((l) => l.id === prevLang);
-            const newLang = exists ? prevLang : fetchedLanguages[0].id;
-
-            const matchingVoices = fetchedVoices.filter(
-              (v) => v.language === newLang || (Array.isArray(v.supportedLanguages) && v.supportedLanguages.includes(newLang))
-            );
-            if (matchingVoices.length > 0) {
-              setSelectedVoice((prevVoice) => {
-                const voiceExists = matchingVoices.some((v) => v.id === prevVoice);
-                return voiceExists ? prevVoice : matchingVoices[0].id;
-              });
-            }
-            return newLang;
-          });
-        }
-      })
-      .catch((err) => {
-        if (active) setVoiceError(err.message || 'Failed to load voices from server');
-      })
-      .finally(() => {
-        if (active) setIsLoadingVoices(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-
-
-  // Selected Voice & Language metadata
-  const effectiveVoices = useMemo(() => voices.length > 0 ? voices : (VOICES[selectedLanguage] || VOICES['en-US']), [voices, selectedLanguage]);
-  const effectiveLanguages = useMemo(() => languages.length > 0 ? languages : LANGUAGES, [languages]);
-  const currentVoiceObj = useMemo(
-    () => effectiveVoices.find((v) => v.id === selectedVoice) || effectiveVoices[0] || { name: 'Sarah', gender: 'Female' },
-    [effectiveVoices, selectedVoice]
-  );
-  const currentLangObj = useMemo(
-    () => effectiveLanguages.find((l) => l.id === selectedLanguage) || effectiveLanguages[0] || { name: 'English (US)' },
-    [effectiveLanguages, selectedLanguage]
-  );
-
   // Generate Button — real TTS synthesis (Day 11)
   const handleGenerateClick = useCallback(async () => {
     // Client-side validation
@@ -223,6 +115,7 @@ export default function CreateSpeechPage() {
       const url = URL.createObjectURL(audioBlob);
       audioUrlRef.current = url;
       setAudioUrl(url);
+      setClip({ language: language.name, voice: voice?.name });
       setCurrentSpeechId(speechId || null);
       setAudioState('generated');
       setToastMessage('Speech generated successfully.');
@@ -240,7 +133,7 @@ export default function CreateSpeechPage() {
         setIsLoading(false);
       }
     }
-  }, [text, selectedLanguage, selectedVoice, revokeAudioUrl]);
+  }, [text, selectedLanguage, selectedVoice, language.name, voice, revokeAudioUrl]);
 
   // Toggle favorite for current generated speech and synchronize with backend
   const handleToggleFavorite = useCallback(async (nextState) => {
@@ -274,7 +167,7 @@ export default function CreateSpeechPage() {
   }, [currentSpeechId, isFavorite]);
 
   // Button disabled condition: empty text, over limit, or currently generating
-  const isButtonDisabled = text.trim().length === 0 || text.length > 5000 || isLoading;
+  const isButtonDisabled = text.trim().length === 0 || text.length > 5000 || isLoading || isLoadingVoices || !selectedVoice;
 
   return (
     <div className="space-y-7 pb-12">
@@ -352,9 +245,9 @@ export default function CreateSpeechPage() {
             voiceError={voiceError}
             onRetryVoices={fetchVoices}
             selectedLanguage={selectedLanguage}
-            onSelectLanguage={setSelectedLanguage}
+            onSelectLanguage={setLanguage}
             selectedVoice={selectedVoice}
-            onSelectVoice={setSelectedVoice}
+            onSelectVoice={setVoice}
           />
         </section>
 
@@ -406,8 +299,9 @@ export default function CreateSpeechPage() {
 
           {audioState === 'generated' && (
             <AudioResult
-              language={currentLangObj.name}
-              voice={currentVoiceObj.name}
+              key={audioUrl}
+              language={clip.language}
+              voice={clip.voice}
               audioUrl={audioUrl}
               isLoading={false}
               isFavorite={isFavorite}

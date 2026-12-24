@@ -255,3 +255,13 @@ describe('Phase 4: Frontend Historical Audio Playback Unit Tests', () => {
     });
   });
 });
+
+it('rejects successful responses that contain HTML or an empty recording', async (t) => {
+  const { getSpeechAudio } = await import('../../client/src/services/api.js');
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  for (const [content, type] of [['<html></html>', 'text/html'], ['', 'audio/mpeg']]) {
+    globalThis.fetch = async () => new Response(content, { headers: { 'Content-Type': type } });
+    await assert.rejects(getSpeechAudio('recording'), /invalid audio|empty recording/);
+  }
+});

@@ -1,6 +1,13 @@
+import { z } from 'zod';
 import { getUserHistory, deleteUserSpeech, setUserSpeechFavorite } from '../services/history.service.js';
 import { getSpeechAudioReferenceByIdAndUserId } from '../repositories/speech.repository.js';
-import { downloadSpeechAudio } from '../services/storage.service.js';
+import { downloadSpeechAudio, isOwnedAudioPath } from '../services/storage.service.js';
+
+const pageSchema = z.object({
+  before: z.iso.datetime({ precision: 6 }).optional(),
+  id: z.uuid().optional(),
+  favorites: z.enum(['true', 'false']).optional(),
+}).refine(({ before, id }) => Boolean(before) === Boolean(id));
 
 /**
  * History Controller
@@ -12,9 +19,8 @@ import { downloadSpeechAudio } from '../services/storage.service.js';
  *
  * @param {import('express').Request} req
  * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
  */
-export const getHistory = async (req, res, next) => {
+export const getHistory = async (req, res) => {
   try {
     // Authoritative user identity strictly from authenticated session
     const userId = req.user?.id;
@@ -25,7 +31,11 @@ export const getHistory = async (req, res, next) => {
       });
     }
 
-    const result = await getUserHistory(userId);
+    const page = pageSchema.safeParse(req.query);
+    if (!page.success) {
+      return res.status(400).json({ success: false, message: 'Invalid history cursor.' });
+    }
+    const result = await getUserHistory(userId, page.data);
 
     return res.status(200).json(result);
   } catch (err) {
@@ -48,9 +58,8 @@ export const getHistory = async (req, res, next) => {
  *
  * @param {import('express').Request} req
  * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
  */
-export const deleteSpeech = async (req, res, next) => {
+export const deleteSpeech = async (req, res) => {
   try {
     // Authoritative user identity strictly from authenticated session
     const userId = req.user?.id;
@@ -101,9 +110,8 @@ export const deleteSpeech = async (req, res, next) => {
  *
  * @param {import('express').Request} req
  * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
  */
-export const favoriteSpeech = async (req, res, next) => {
+export const favoriteSpeech = async (req, res) => {
   try {
     const userId = req.user?.id;
     if (!userId) {
@@ -152,9 +160,8 @@ export const favoriteSpeech = async (req, res, next) => {
  *
  * @param {import('express').Request} req
  * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
  */
-export const unfavoriteSpeech = async (req, res, next) => {
+export const unfavoriteSpeech = async (req, res) => {
   try {
     const userId = req.user?.id;
     if (!userId) {
@@ -236,7 +243,7 @@ export const getSpeechAudio = async (req, res, next) => {
     }
 
     // 3. Check if audio_url exists
-    if (!speechRef.audioUrl) {
+    if (!isOwnedAudioPath(speechRef.audioUrl, userId)) {
       return res.status(404).json({
         success: false,
         message: 'Audio not available for this speech.',
@@ -274,12 +281,4 @@ export const getSpeechAudio = async (req, res, next) => {
   } catch (err) {
     next(err);
   }
-};
-
-export default {
-  getHistory,
-  deleteSpeech,
-  favoriteSpeech,
-  unfavoriteSpeech,
-  getSpeechAudio,
 };

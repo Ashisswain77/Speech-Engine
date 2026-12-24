@@ -22,6 +22,9 @@ export const validateRequestBody = (req, res, next) => {
     return next();
   }
 
+  if (!req.is('application/json')) {
+    return res.status(400).json({ success: false, message: 'Request body must be valid JSON.' });
+  }
   const body = req.body;
 
   // express.json() sets req.body to undefined if Content-Type is missing/wrong
@@ -43,5 +46,3 @@ export const validateRequestBody = (req, res, next) => {
 
   next();
 };
-
-export default { validateRequestBody };

@@ -36,17 +36,14 @@ export default function AudioResult({
   voice = "Sarah",
   audioUrl = null,
   isLoading = false,
-  isFavorite: isFavoriteProp,
+  isFavorite = false,
   onToggleFavorite,
-  onDownload,
 }) {
   const audioRef = useRef(null);
   const waveformRef = useRef(null);
 
   // Playback states
   const [isPlaying, setIsPlaying] = useState(false);
-  const [internalIsFavorite, setInternalIsFavorite] = useState(false);
-  const isFavorite = isFavoriteProp !== undefined ? isFavoriteProp : internalIsFavorite;
   const [progress, setProgress] = useState(0); // 0 to 100
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -54,6 +51,12 @@ export default function AudioResult({
   const [isMuted, setIsMuted] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1.0);
   const [isDownloaded, setIsDownloaded] = useState(false);
+
+  useEffect(() => {
+    if (!isDownloaded) return;
+    const timer = setTimeout(() => setIsDownloaded(false), 2500);
+    return () => clearTimeout(timer);
+  }, [isDownloaded]);
 
   // Interactive scrubbing & hover preview states
   const [isScrubbing, setIsScrubbing] = useState(false);
@@ -65,31 +68,27 @@ export default function AudioResult({
 
   // Extract actual audio waveform peaks from the generated audio blob
   useEffect(() => {
-    if (!audioUrl) {
-      setWaveformPeaks(DEFAULT_SPEECH_ENVELOPE);
-      return;
-    }
+    if (!audioUrl) return;
 
     let isCancelled = false;
 
     async function extractWaveform() {
+      let audioCtx;
       try {
         const response = await fetch(audioUrl);
         const arrayBuffer = await response.arrayBuffer();
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         if (!AudioContextClass) return;
 
-        const audioCtx = new AudioContextClass();
+        if (isCancelled) return;
+        audioCtx = new AudioContextClass();
         const decodedBuffer = await audioCtx.decodeAudioData(arrayBuffer);
 
-        if (isCancelled) {
-          audioCtx.close().catch(() => {});
-          return;
-        }
+        if (isCancelled) return;
 
         const channelData = decodedBuffer.getChannelData(0);
         const barCount = 80;
-        const blockSize = Math.floor(channelData.length / barCount);
+        const blockSize = Math.max(1, Math.floor(channelData.length / barCount));
         const peaks = [];
 
         for (let i = 0; i < barCount; i++) {
@@ -105,10 +104,10 @@ export default function AudioResult({
         }
 
         setWaveformPeaks(peaks);
-        audioCtx.close().catch(() => {});
       } catch {
-        // Fallback to natural vocal cadence
-        setWaveformPeaks(DEFAULT_SPEECH_ENVELOPE);
+        if (!isCancelled) setWaveformPeaks(DEFAULT_SPEECH_ENVELOPE);
+      } finally {
+        audioCtx?.close().catch(() => {});
       }
     }
 
@@ -125,15 +124,6 @@ export default function AudioResult({
     if (!audio) return;
     audio.volume = isMuted ? 0 : volume / 100;
   }, [volume, isMuted]);
-
-  // Reset states on new audioUrl
-  useEffect(() => {
-    setIsPlaying(false);
-    setProgress(0);
-    setCurrentTime(0);
-    setDuration(0);
-    setIsDownloaded(false);
-  }, [audioUrl]);
 
   // Audio element event handlers
   const handleLoadedMetadata = useCallback(() => {
@@ -189,9 +179,15 @@ export default function AudioResult({
     setProgress(clampedPct);
   }, [duration]);
 
+  const dragController = useRef(null);
+  useEffect(() => () => dragController.current?.abort(), []);
+
   // Interactive scrubbing mouse handlers
   const handleWaveformMouseDown = (e) => {
     if (!waveformRef.current || !duration) return;
+    dragController.current?.abort();
+    const drag = new AbortController();
+    dragController.current = drag;
     setIsScrubbing(true);
     const rect = waveformRef.current.getBoundingClientRect();
     const pct = ((e.clientX - rect.left) / rect.width) * 100;
@@ -204,12 +200,12 @@ export default function AudioResult({
 
     const handleMouseUp = () => {
       setIsScrubbing(false);
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      drag.abort();
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('mousemove', handleMouseMove, { signal: drag.signal });
+    window.addEventListener('mouseup', handleMouseUp, { signal: drag.signal });
+    window.addEventListener('blur', handleMouseUp, { signal: drag.signal });
   };
 
   const handleWaveformHover = (e) => {
@@ -525,15 +521,7 @@ export default function AudioResult({
           {/* Favorite Button */}
           <button
             type="button"
-            onClick={() => {
-              const next = !isFavorite;
-              if (isFavoriteProp === undefined) {
-                setInternalIsFavorite(next);
-              }
-              if (onToggleFavorite) {
-                onToggleFavorite(next);
-              }
-            }}
+            onClick={() => onToggleFavorite?.(!isFavorite)}
             aria-label={isFavorite ? "Remove from favorites" : "Favorite audio"}
             title={isFavorite ? "Remove from favorites" : "Save to favorites"}
             className={`
@@ -551,9 +539,7 @@ export default function AudioResult({
           <button
             type="button"
             onClick={() => {
-              if (onDownload) {
-                onDownload();
-              } else if (audioUrl) {
+              if (audioUrl) {
                 const a = document.createElement('a');
                 a.href = audioUrl;
                 a.download = `speechengine-${voice.toLowerCase()}-${Date.now()}.mp3`;
@@ -561,7 +547,6 @@ export default function AudioResult({
                 a.click();
                 document.body.removeChild(a);
                 setIsDownloaded(true);
-                setTimeout(() => setIsDownloaded(false), 2500);
               }
             }}
             disabled={!audioUrl}

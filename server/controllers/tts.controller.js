@@ -51,9 +51,7 @@ export const generateSpeech = async (req, res, next) => {
     // 3. Persist initial speech metadata to PostgreSQL
     let speech;
     try {
-      const text = typeof req.body.text === 'string' ? req.body.text.trim() : '';
-      const language = req.body.language ? String(req.body.language).trim() : 'en-US';
-      const voice = req.body.voice ? String(req.body.voice).trim().toLowerCase() : 'sarah';
+      const { text, language, voice } = result.normalized;
 
       speech = await createSpeech({
         userId,
@@ -144,5 +142,3 @@ export const generateSpeech = async (req, res, next) => {
     next(err);
   }
 };
-
-export default { generateSpeech };

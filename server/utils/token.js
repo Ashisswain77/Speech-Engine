@@ -2,7 +2,8 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config/env.js';
 
 export const COOKIE_NAME = 'token';
-export const COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000; // 7 days in milliseconds
+const units = { s: 1000, m: 60000, h: 3600000, d: 86400000, w: 604800000 };
+export const COOKIE_MAX_AGE = Number(config.jwtExpiresIn.slice(0, -1)) * units[config.jwtExpiresIn.at(-1)];
 
 /**
  * Sign a JWT token containing minimal authoritative identity information.
@@ -20,7 +21,8 @@ export function generateToken(payload) {
   const minimalPayload = { id: payload.id };
 
   return jwt.sign(minimalPayload, config.jwtSecret, {
-    expiresIn: config.jwtExpiresIn,
+    expiresIn: COOKIE_MAX_AGE / 1000,
+    algorithm: 'HS256',
   });
 }
 
@@ -34,7 +36,12 @@ export function verifyToken(token) {
   if (!token || typeof token !== 'string') {
     throw new Error('No token provided');
   }
-  return jwt.verify(token, config.jwtSecret);
+  const claims = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
+  if (!Number.isInteger(claims.exp) || typeof claims.id !== 'string' ||
+      !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(claims.id)) {
+    throw new Error('Invalid session claims.');
+  }
+  return claims;
 }
 
 /**
@@ -43,7 +50,7 @@ export function verifyToken(token) {
  * - httpOnly: true (prevents client-side JS access)
  * - secure: true in production (requires HTTPS)
  * - sameSite: 'strict' in production / 'lax' in development
- * - maxAge: 7 days
+ * - maxAge: matches JWT expiry
  * - path: '/'
  */
 export function getCookieOptions() {
@@ -76,12 +83,3 @@ export function clearAuthCookie(res) {
   delete options.maxAge; // clearCookie uses expires in the past
   res.clearCookie(COOKIE_NAME, options);
 }
-
-export default {
-  generateToken,
-  verifyToken,
-  setAuthCookie,
-  clearAuthCookie,
-  COOKIE_NAME,
-  COOKIE_MAX_AGE,
-};

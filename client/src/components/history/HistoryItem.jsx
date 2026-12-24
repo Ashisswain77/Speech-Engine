@@ -1,22 +1,18 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Play, Pause, Download, Star, Trash2, Calendar, Clock, Globe, Loader2 } from 'lucide-react';
 
 /**
- * Format an ISO date string or legacy display string for the UI.
+ * Format an ISO date string for the UI.
  * Returns a friendly relative/absolute date label.
  */
 function formatDisplayDate(value) {
   if (!value) return '';
-  // If it's already a display string (legacy mock data), pass through
-  if (typeof value === 'string' && !value.includes('T') && !value.includes('Z')) {
-    return value;
-  }
   try {
     const date = new Date(value);
     if (isNaN(date.getTime())) return value;
     const now = new Date();
-    const diffMs = now - date;
-    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+    const localDay = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+    const diffDays = (localDay(now) - localDay(date)) / 86400000;
     if (diffDays === 0) {
       return `Today, ${date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
     } else if (diffDays === 1) {
@@ -33,8 +29,6 @@ function formatDisplayDate(value) {
  */
 function formatDuration(value) {
   if (value === null || value === undefined) return '—';
-  // If it's already a display string like "00:48", pass through
-  if (typeof value === 'string' && value.includes(':')) return value;
   const seconds = Number(value);
   if (isNaN(seconds)) return '—';
   const mins = Math.floor(seconds / 60).toString().padStart(2, '0');
@@ -44,20 +38,14 @@ function formatDuration(value) {
 
 export default function HistoryItem({
   item,
-  isPlaying: isPlayingProp,
+  isPlaying,
   isLoadingAudio = false,
   onPlay,
   onDownload,
   onDelete,
   onToggleFavorite,
 }) {
-  const [internalIsPlaying, setInternalIsPlaying] = useState(false);
-  const isPlaying = isPlayingProp !== undefined ? isPlayingProp : internalIsPlaying;
-  const hasAudio = Boolean(
-    (typeof item?.id === 'string' && item.id.trim().length > 0) ||
-    (typeof item?.audioUrl === 'string' && item.audioUrl.trim().length > 0) ||
-    (typeof item?.audioData === 'string' && item.audioData.trim().length > 0)
-  );
+  const hasAudio = Boolean(item.audioUrl);
 
   return (
     <div className="group p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-subtle hover:shadow-card hover:border-slate-300 dark:hover:border-slate-700 transition-all duration-150">
@@ -78,7 +66,7 @@ export default function HistoryItem({
             </span>
             <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500 hidden sm:inline-flex">
               <Calendar className="w-3 h-3" />
-              {formatDisplayDate(item.createdAt || item.createdDate)}
+              {formatDisplayDate(item.createdAt)}
             </span>
           </div>
 
@@ -92,13 +80,8 @@ export default function HistoryItem({
           {/* Play/Pause */}
           <button
             type="button"
-            onClick={() => {
-              if (isPlayingProp === undefined) {
-                setInternalIsPlaying(!internalIsPlaying);
-              }
-              if (onPlay) onPlay(item);
-            }}
-            disabled={isLoadingAudio}
+            onClick={() => onPlay(item)}
+            disabled={isLoadingAudio || !hasAudio}
             aria-label={
               isLoadingAudio
                 ? "Loading audio"
@@ -155,6 +138,7 @@ export default function HistoryItem({
             <button
               type="button"
               onClick={() => onDownload(item)}
+              disabled={!hasAudio}
               aria-label="Download audio file"
               className="w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500"
             >

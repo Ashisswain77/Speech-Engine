@@ -9,8 +9,8 @@ const BCRYPT_ROUNDS = 10;
  * @returns {Promise<string>} Salted bcrypt hash
  */
 export async function hashPassword(password) {
-  if (!password || typeof password !== 'string') {
-    throw new Error('Password must be a non-empty string');
+  if (!password || typeof password !== 'string' || bcrypt.truncates(password)) {
+    throw new Error('Password must contain 1 to 72 UTF-8 bytes');
   }
   return bcrypt.hash(password, BCRYPT_ROUNDS);
 }
@@ -28,8 +28,3 @@ export async function comparePassword(password, hash) {
   }
   return bcrypt.compare(password, hash);
 }
-
-export default {
-  hashPassword,
-  comparePassword,
-};

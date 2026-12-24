@@ -75,10 +75,3 @@ export async function findUserById(id) {
   const result = await query(sql, [id]);
   return formatSafeUser(result.rows[0]);
 }
-
-export default {
-  formatSafeUser,
-  createUser,
-  findUserByEmail,
-  findUserById,
-};

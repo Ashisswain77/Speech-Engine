@@ -28,9 +28,6 @@ export const globalApiLimiter = rateLimit({
     success: false,
     message: 'Too many requests. Please try again later.',
   },
-
-  // Skip rate limiting in test environment to avoid flaky tests
-  skip: () => config.isTest,
 });
 
 // ---------------------------------------------------------------------------
@@ -48,9 +45,6 @@ export const ttsRateLimiter = rateLimit({
     success: false,
     message: 'TTS rate limit exceeded. Please wait before generating more speech.',
   },
-
-  // Skip rate limiting in test environment
-  skip: () => config.isTest,
 });
 
 // ---------------------------------------------------------------------------
@@ -69,9 +63,4 @@ export const authRateLimiter = rateLimit({
     success: false,
     message: 'Too many authentication attempts. Please try again later.',
   },
-
-  // Skip rate limiting in test environment
-  skip: () => config.isTest,
 });
-
-export default { globalApiLimiter, ttsRateLimiter, authRateLimiter };

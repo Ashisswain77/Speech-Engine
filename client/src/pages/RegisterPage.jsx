@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { User, Mail, Lock, Eye, EyeOff, Loader2, AlertCircle, ArrowRight } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import AuthHeroPanel from '../components/auth/AuthHeroPanel';
 
 export default function RegisterPage() {
@@ -58,8 +58,8 @@ export default function RegisterPage() {
       return;
     }
 
-    if (password.length > 72) {
-      setErrorMessage('Password must not exceed 72 characters.');
+    if (new TextEncoder().encode(password).length > 72) {
+      setErrorMessage('Password must not exceed 72 UTF-8 bytes.');
       return;
     }
 

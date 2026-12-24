@@ -26,7 +26,9 @@ export function validateStorageConfig() {
 
   // Validate URL format
   try {
-    new URL(url);
+    const endpoint = new URL(url);
+    if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password ||
+        endpoint.search || endpoint.hash || endpoint.pathname !== '/') throw new Error();
   } catch {
     throw new Error(
       `[StorageConfig] Invalid SUPABASE_URL format. Must be a valid HTTPS URL (e.g. https://your-project-id.supabase.co).`
@@ -99,12 +101,3 @@ export function resetStorageClient() {
   cachedClient = null;
   clientOverride = null;
 }
-
-export default {
-  validateStorageConfig,
-  getStorageClient,
-  resetStorageClient,
-  setStorageClientOverride,
-  resetStorageClientOverride,
-};
-

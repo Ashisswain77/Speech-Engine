@@ -2,14 +2,6 @@ import { config } from '../config/env.js';
 import { getStorageClient } from '../config/storage.js';
 
 /**
- * Storage Service — Phase 1: Connectivity & Bucket Verification
- *
- * Exposes safe verification and health-check methods for Supabase Storage.
- *
- * NOTE: Upload, download, signed URLs, and deletion are deferred to subsequent phases.
- */
-
-/**
  * Safely sanitizes an error message to prevent accidental key or credential exposure.
  *
  * @param {Error|object|string} err
@@ -76,7 +68,7 @@ export async function checkBucketExists(bucketName = config.supabase.bucket, cli
       bucket: {
         id: data.id,
         name: data.name,
-        isPublic: Boolean(data.public),
+        isPublic: data.public !== false,
         fileSizeLimit: data.file_size_limit ?? null,
         allowedMimeTypes: Array.isArray(data.allowed_mime_types) ? data.allowed_mime_types : [],
         createdAt: data.created_at || null,
@@ -207,6 +199,10 @@ export async function uploadSpeechAudio({
     const client = clientOverride || getStorageClient();
     const targetBucket = bucketName || config.supabase.bucket;
 
+    const { bucket } = await checkBucketExists(targetBucket, client);
+    if (!bucket || bucket.isPublic) {
+      return { success: false, storagePath: null, error: 'Private audio bucket unavailable.' };
+    }
     const { error } = await client.storage
       .from(targetBucket)
       .upload(storagePath, audioBuffer, {
@@ -361,11 +357,10 @@ export async function downloadSpeechAudio({
   }
 }
 
-export default {
-  checkBucketExists,
-  verifyStorageHealth,
-  buildSpeechAudioPath,
-  uploadSpeechAudio,
-  deleteSpeechAudio,
-  downloadSpeechAudio,
-};
+
+// Accept legacy filenames, but never cross the authenticated user's folder.
+export function isOwnedAudioPath(storagePath, userId) {
+  const prefix = 'users/' + userId + '/speeches/';
+  return typeof storagePath === 'string' && storagePath.startsWith(prefix) &&
+    /^[a-z0-9_-]+\.mp3$/i.test(storagePath.slice(prefix.length));
+}

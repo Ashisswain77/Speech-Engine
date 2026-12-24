@@ -1,119 +1,43 @@
-# SpeechEngine Backend API
+# Speech Engine API
 
-Lightweight backend API service providing the server foundation for the **SpeechEngine** AI Text-to-Speech Studio.
+Use Node.js 22.13 or later. From this directory, run `npm ci`. Copy `.env.example` to `.env` on first setup. The server reads this file on startup and respects environment variables already supplied by the host.
 
----
+## Configuration
 
-## 1. Overview
+| Setting | Value |
+| --- | --- |
+| `PORT`, `HOST` | Defaults to port 5000 on 127.0.0.1 in development. Production listens on all interfaces by default. |
+| `NODE_ENV` | Use `production` behind an HTTPS proxy for secure cookies. |
+| `CLIENT_URL` | Comma-separated browser origins, including the port. Defaults to `http://localhost:5173`. |
+| `TRUST_PROXY` | Leave unset locally. Only configure the IP addresses or CIDR ranges of trusted reverse proxies. |
+| `JWT_SECRET` | A private random value of at least 32 characters. Use a separate value per environment. |
+| `JWT_EXPIRES_IN` | Positive integer plus s, m, h, d or w. Defaults to 7d. |
+| `DATABASE_URL` | PostgreSQL URI from Supabase Connect, with a percent-encoded password. Use the session pooler for IPv4. |
+| `SUPABASE_URL` | HTTPS project origin. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Backend secret or legacy service role key. Keep this out of all client builds. |
+| `SUPABASE_STORAGE_BUCKET` | Private bucket allowing audio/mpeg. Defaults to speech-audio. |
+| `ELEVENLABS_API_KEY` | Secret key with Text to Speech and Voices Read access. |
+| `ELEVENLABS_MODEL_ID`, `TTS_PROVIDER_TIMEOUT_MS` | Defaults to eleven_multilingual_v2 and 15000 ms. |
 
-The SpeechEngine server is an Express-based Node.js backend providing foundational API routing, environment configuration, standardized JSON error and 404 responses, and health monitoring.
+## Run and test
 
----
+- `npm run dev` uses Node watch mode. Restart after environment changes. `npm start` runs the API without the watcher.
+- `npm test` runs Node's isolated test workers. PGlite runs the SQL migrations in memory. External providers use fixtures.
+- `npm run db:test` and `npm run storage:test` check the configured services. `node scripts/verify-schema.js` prints the database structure.
+- `npm run db:migrate` changes the selected database. Inspect pending SQL first. Migration 002 removes old control columns. Migration 003 restricts direct client access to backend tables. The API role must own these tables or have access under the database security policy.
 
-## 2. Backend Technology
+## API
 
-- **Runtime:** Node.js (ES Modules, `"type": "module"`)
-- **Web Framework:** Express.js 4.x
-- **CORS:** `cors` (restricted to frontend origin)
-- **Configuration:** `dotenv` with centralized parsing and validation
-- **Development Tooling:** `nodemon` for auto-reloading
+| Method and path | Purpose |
+| --- | --- |
+| GET /api/health | HTTP availability |
+| POST /api/auth/register, POST /api/auth/login | Establish an HTTP-only session |
+| GET /api/auth/me, POST /api/auth/logout | Read the current user or clear the session cookie |
+| GET /api/voices | List the voice catalog, cached for five minutes |
+| POST /api/tts | Accept text, language and voice. Return MP3 data and the X-Speech-Id header. |
+| GET /api/history | Fetch up to 50 owned records. Use `favorites=true` for starred clips. Pass both `before` and `id` from `data.nextCursor` for the next page. |
+| GET /api/history/:id/audio | Retrieve private audio as the owner |
+| POST or DELETE /api/history/:id/favorite | Add or remove a favorite |
+| DELETE /api/history/:id | Delete audio and its history entry |
 
----
-
-## 3. Installation
-
-From the root repository directory, navigate to the `server` folder and install dependencies:
-
-```bash
-cd server
-npm install
-```
-
----
-
-## 4. Environment Configuration
-
-Create a `.env` file in the `server/` directory using `.env.example` as a template:
-
-```bash
-cp .env.example .env
-```
-
-### Environment Variables
-
-| Variable | Description | Required | Default |
-|---|---|---|---|
-| `PORT` | HTTP port on which the Express server listens | Yes | `5000` |
-| `NODE_ENV` | Runtime environment (`development` / `production`) | Yes | `development` |
-| `CLIENT_URL` | Frontend origin allowed by CORS | Yes | `http://localhost:5173` |
-| `TTS_API_KEY` | Reserved for future TTS provider integration | No | _(empty)_ |
-| `TTS_REGION` | Reserved for future TTS provider integration | No | _(empty)_ |
-| `TTS_ENDPOINT` | Reserved for future TTS provider integration | No | _(empty)_ |
-
-> **Security Note:** Never commit `.env` or store real secrets in source control. TTS variables are optional and not required for Day 8.
-
----
-
-## 5. Development Command
-
-Run the server with nodemon auto-reload:
-
-```bash
-npm run dev
-```
-
-The server outputs:
-```
-SpeechEngine API running on port 5000
-```
-
----
-
-## 6. Start Command (Production)
-
-Run the server using standard Node.js:
-
-```bash
-npm start
-```
-
----
-
-## 7. Health Endpoint
-
-Verify server uptime and connectivity:
-
-- **Method:** `GET`
-- **Path:** `/api/health`
-- **HTTP Status:** `200 OK`
-
-### Expected Health Response
-
-```json
-{
-  "success": true,
-  "message": "SpeechEngine API is running"
-}
-```
-
----
-
-## 8. Current Day 8 Scope & Limitations
-
-The Day 8 milestone covers **only** the backend foundation:
-- Express server initialization and modular routing (`/api`)
-- Centralized environment configuration (`config/env.js`)
-- Single active endpoint: `GET /api/health`
-- Consistent JSON 404 handler (`middleware/notFound.middleware.js`)
-- Centralized error handler (`middleware/error.middleware.js`)
-- CORS configured specifically for `http://localhost:5173`
-
-### NOT Implemented Yet (Scheduled for Future Stages)
-
-The following capabilities are deliberately **not** implemented in Day 8:
-- **TTS Generation:** `POST /api/tts` or external TTS cloud provider integration
-- **Voice Catalog:** `GET /api/voices`
-- **Authentication:** User registration, login, tokens, or sessions
-- **Database:** PostgreSQL, MongoDB, Supabase, SQLite, or any ORM/database connection
-- **Audio Storage:** File system storage, AWS S3, or audio streaming
-- **Persistence:** Speech history (`/api/history`) and favorites (`/api/favorites`)
+The client uses cookies through the same-origin proxy. The API also accepts a bearer token for authenticated routes. Avoid storing access tokens in browser storage.

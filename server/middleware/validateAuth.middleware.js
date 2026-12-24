@@ -5,7 +5,8 @@ export const registerSchema = z.object({
     .string({ error: 'Name is required.' })
     .trim()
     .min(1, 'Name is required.')
-    .max(100, 'Name must not exceed 100 characters.'),
+    .max(100, 'Name must not exceed 100 characters.')
+    .refine((name) => !name.includes('\0'), 'Invalid name.'),
   email: z
     .string({ error: 'Email is required.' })
     .trim()
@@ -15,7 +16,8 @@ export const registerSchema = z.object({
   password: z
     .string({ error: 'Password is required.' })
     .min(8, 'Password must be at least 8 characters long.')
-    .max(72, 'Password must not exceed 72 characters.'),
+    .max(72, 'Password must not exceed 72 characters.')
+    .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password must not exceed 72 UTF-8 bytes.'),
 });
 
 export const loginSchema = z.object({
@@ -28,7 +30,8 @@ export const loginSchema = z.object({
   password: z
     .string({ error: 'Password is required.' })
     .min(1, 'Password is required.')
-    .max(72, 'Password must not exceed 72 characters.'),
+    .max(72, 'Password must not exceed 72 characters.')
+    .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password must not exceed 72 UTF-8 bytes.'),
 });
 
 /**
@@ -67,10 +70,3 @@ export function validateBody(schema) {
 
 export const validateRegister = validateBody(registerSchema);
 export const validateLogin = validateBody(loginSchema);
-
-export default {
-  registerSchema,
-  loginSchema,
-  validateRegister,
-  validateLogin,
-};

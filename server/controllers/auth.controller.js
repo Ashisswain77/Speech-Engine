@@ -103,10 +103,3 @@ export async function logout(req, res, next) {
     next(err);
   }
 }
-
-export default {
-  register,
-  login,
-  me,
-  logout,
-};

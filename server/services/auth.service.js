@@ -3,9 +3,10 @@ import { generateToken } from '../utils/token.js';
 import {
   createUser,
   findUserByEmail,
-  findUserById,
   formatSafeUser,
 } from '../repositories/user.repository.js';
+
+const dummyHash = await hashPassword('invalid account placeholder');
 
 /**
  * Register a new user.
@@ -70,16 +71,9 @@ export async function register({ name, email, password }) {
 export async function login({ email, password }) {
   const userRecord = await findUserByEmail(email);
 
-  if (!userRecord) {
-    return {
-      success: false,
-      statusCode: 401,
-      message: 'Invalid email or password.',
-    };
-  }
-
-  const isPasswordValid = await comparePassword(password, userRecord.password_hash);
-  if (!isPasswordValid) {
+  // Run the same password comparison for unknown accounts.
+  const valid = await comparePassword(password, userRecord?.password_hash ?? dummyHash);
+  if (!userRecord || !valid) {
     return {
       success: false,
       statusCode: 401,
@@ -97,33 +91,3 @@ export async function login({ email, password }) {
     token,
   };
 }
-
-/**
- * Retrieve the current authenticated user's profile.
- *
- * @param {string} userId - User UUID
- * @returns {Promise<{ success: boolean, statusCode?: number, message?: string, user?: object }>}
- */
-export async function getCurrentUser(userId) {
-  const user = await findUserById(userId);
-
-  if (!user) {
-    return {
-      success: false,
-      statusCode: 401,
-      message: 'User not found or session has expired.',
-    };
-  }
-
-  return {
-    success: true,
-    statusCode: 200,
-    user,
-  };
-}
-
-export default {
-  register,
-  login,
-  getCurrentUser,
-};

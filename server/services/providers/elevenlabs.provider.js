@@ -105,6 +105,7 @@ export const ELEVENLABS_PREMADE_VOICES = Object.freeze({
 
 // Dynamic internal registry: normalized ID -> ElevenLabs provider voice ID
 export const dynamicVoiceRegistry = new Map();
+export const voiceLocales = new Map();
 
 // 1. Seed registry with pre-known voice IDs
 for (const [key, voiceId] of Object.entries(ELEVENLABS_VOICE_MAP)) {
@@ -193,6 +194,7 @@ export function normalizeElevenLabsVoice(raw) {
   if (raw.voice_id) {
     dynamicVoiceRegistry.set(slugId, raw.voice_id);
     dynamicVoiceRegistry.set(cleanName.toLowerCase(), raw.voice_id);
+    voiceLocales.set(slugId, supportedLanguagesSet);
   }
 
   return {
@@ -267,7 +269,7 @@ export function resolveProviderVoiceId(voiceKey) {
   }
 
   // 2. Check static fallback map
-  if (ELEVENLABS_VOICE_MAP[normalizedKey]) {
+  if (Object.hasOwn(ELEVENLABS_VOICE_MAP, normalizedKey)) {
     return ELEVENLABS_VOICE_MAP[normalizedKey];
   }
 
@@ -290,6 +292,7 @@ export class ElevenLabsProvider {
     const apiKey = options.apiKey !== undefined ? options.apiKey : config.elevenlabs.apiKey;
     const fetchFn = options.fetchFn || globalThis.fetch;
 
+    const signal = AbortSignal.timeout(config.elevenlabs.requestTimeoutMs);
     let response;
     try {
       // 1. Primary: Official ElevenLabs v2/voices endpoint
@@ -299,17 +302,17 @@ export class ElevenLabsProvider {
         headers['xi-api-key'] = apiKey;
       }
 
-      response = await fetchFn(v2Endpoint, { headers });
+      response = await fetchFn(v2Endpoint, { headers, signal, redirect: 'error' });
 
       // 2. If v2 returns unauthorized or missing permission, fall back to core voices
       if (!response.ok && (response.status === 401 || response.status === 403 || response.status === 404)) {
-        response = await fetchFn('https://api.elevenlabs.io/v1/voices');
+        response = await fetchFn('https://api.elevenlabs.io/v1/voices', { signal, redirect: 'error' });
       }
-    } catch (err) {
+    } catch {
       return {
         success: false,
         statusCode: 503,
-        message: `Failed to connect to ElevenLabs API: ${err.message}`,
+        message: 'Failed to connect to ElevenLabs API.',
       };
     }
 
@@ -317,7 +320,7 @@ export class ElevenLabsProvider {
       return {
         success: false,
         statusCode: 502,
-        message: `ElevenLabs returned an error (${response.status}): ${response.statusText}`,
+        message: 'Voice catalog unavailable.',
       };
     }
 
@@ -329,7 +332,7 @@ export class ElevenLabsProvider {
       const availableVoices = rawVoices.filter((v) => v.category === 'premade' || !v.category);
 
       // Normalize voices to frontend format (id, name, language, gender, accent, style)
-      const voices = availableVoices.map(normalizeElevenLabsVoice);
+      const voices = availableVoices.filter((v) => v.voice_id && v.name).map(normalizeElevenLabsVoice);
 
       // Derive language list dynamically from the returned voices
       const languages = deriveLanguagesFromVoices(voices);
@@ -342,11 +345,11 @@ export class ElevenLabsProvider {
           languages,
         },
       };
-    } catch (err) {
+    } catch {
       return {
         success: false,
         statusCode: 502,
-        message: `Failed to parse ElevenLabs voices response: ${err.message}`,
+        message: 'Invalid voice catalog response.',
       };
     }
   }
@@ -430,6 +433,7 @@ export class ElevenLabsProvider {
       response = await Promise.race([
         fetchFn(endpoint, {
           method: 'POST',
+          redirect: 'error',
           headers: {
             'xi-api-key': apiKey,
             'Content-Type': 'application/json',
@@ -460,17 +464,16 @@ export class ElevenLabsProvider {
       return {
         success: false,
         statusCode: 503,
-        message: `Failed to reach ElevenLabs API: ${err.message || 'Network error'}`,
+        message: 'Failed to reach ElevenLabs API.',
       };
     }
 
     // 6. Handle HTTP error responses from provider
     if (!response.ok) {
-      clearTimeout(timer);
       let providerErrorDetail = '';
       let isQuotaExceeded = false;
       try {
-        const errorJson = await response.json();
+        const errorJson = await Promise.race([response.json(), timeoutPromise]);
         if (typeof errorJson?.detail === 'string') {
           providerErrorDetail = errorJson.detail;
         } else if (errorJson?.detail?.message) {
@@ -489,7 +492,9 @@ export class ElevenLabsProvider {
           isQuotaExceeded = true;
         }
       } catch {
-        providerErrorDetail = response.statusText || 'Unknown provider error';
+        // Only the response status is needed when the body is not JSON.
+      } finally {
+        clearTimeout(timer);
       }
 
       // Map specific HTTP statuses safely without leaking credentials
@@ -498,7 +503,7 @@ export class ElevenLabsProvider {
           return {
             success: false,
             statusCode: 429,
-            message: `ElevenLabs rate limit or quota exceeded: ${providerErrorDetail || 'Character credit quota exhausted.'}`,
+            message: 'ElevenLabs rate limit or quota exceeded.',
           };
         }
 
@@ -513,7 +518,7 @@ export class ElevenLabsProvider {
         return {
           success: false,
           statusCode: 402,
-          message: providerErrorDetail || 'ElevenLabs subscription plan required: Free accounts cannot use library voices via the API.',
+          message: 'Free users cannot use library voices via the API. Check the voice and plan.',
         };
       }
 
@@ -529,14 +534,14 @@ export class ElevenLabsProvider {
         return {
           success: false,
           statusCode: 400,
-          message: providerErrorDetail || 'Invalid request sent to ElevenLabs.',
+          message: 'Invalid request sent to ElevenLabs.',
         };
       }
 
       return {
         success: false,
         statusCode: 502,
-        message: `ElevenLabs provider error (${response.status}): ${providerErrorDetail}`,
+        message: 'Speech provider request failed.',
       };
     }
 
@@ -547,6 +552,12 @@ export class ElevenLabsProvider {
         timeoutPromise,
       ]);
       const audioBuffer = Buffer.from(arrayBuffer);
+      const type = response.headers?.get('content-type')?.split(';')[0];
+      const isMp3 = audioBuffer.subarray(0, 3).toString() === 'ID3' ||
+        (audioBuffer[0] === 0xff && (audioBuffer[1] & 0xe0) === 0xe0);
+      if (!isMp3 || (type && type !== 'audio/mpeg') || audioBuffer.length > 10 * 1024 * 1024) {
+        return { success: false, statusCode: 502, message: 'Invalid audio response from ElevenLabs.' };
+      }
 
       return {
         success: true,
@@ -581,7 +592,7 @@ export class ElevenLabsProvider {
       return {
         success: false,
         statusCode: 502,
-        message: `Failed to process audio response from ElevenLabs: ${err.message}`,
+        message: 'Invalid audio response from ElevenLabs.',
       };
     } finally {
       clearTimeout(timer);
@@ -590,4 +601,3 @@ export class ElevenLabsProvider {
 }
 
 export const elevenlabsProvider = new ElevenLabsProvider();
-export default elevenlabsProvider;

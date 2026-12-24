@@ -63,7 +63,7 @@ The project was built with a focus on **real backend integration, data persisten
 
 - Automatically save generated speeches
 - View previous generations
-- Sort and search speech history
+- Load earlier clips in pages of 50
 - Play historical audio
 - Download historical audio
 - Delete speeches
@@ -84,3 +84,37 @@ Audio files follow an ownership-based structure:
 
 ```text
 users/<user-id>/speeches/<speech-id>.mp3
+```
+
+## Run locally
+
+Use Node.js 22.13 or later. Install the client and server from their lockfiles.
+
+```sh
+npm ci --prefix server
+npm ci --prefix client
+```
+
+For the first run, copy `server/.env.example` to `server/.env` and follow the [server setup](server/README.md). Keep an existing environment file intact. Leave `VITE_API_BASE_URL` empty to use Vite's local proxy.
+
+Run these commands in separate terminals from the repository root.
+
+```sh
+npm run dev --prefix server
+npm run dev --prefix client
+```
+
+Open [Speech Engine](http://localhost:5173). [API health](http://localhost:5173/api/health) checks routing. Run the database and storage checks separately to verify those services.
+
+## Verification
+
+```sh
+npm test --prefix server
+npm test --prefix client
+npm run lint --prefix client
+npm run build --prefix client
+npm audit --prefix server
+npm audit --prefix client
+```
+
+The automated tests use temporary PostgreSQL instances and fixtures. Live generation uses ElevenLabs credits. See the [audit report](AUDIT.md) for results and the [security policy](SECURITY.md) for deployment considerations.

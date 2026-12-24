@@ -9,5 +9,4 @@ export const notFound = (_req, res, _next) => {
   });
 };
 
-export const notFoundHandler = notFound;
 export default notFound;

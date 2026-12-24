@@ -23,20 +23,21 @@ describe('POST /api/tts HTTP Integration & Persistence Tests', () => {
   const testEmail = `ttstest_${testRunId}@speechengine.test`;
 
   before(async () => {
+    setTtsProviderOverride({
+      synthesize: async () => ({ success: true, audioBuffer: Buffer.from('test fixture') }),
+    });
+
     // 0. Set mock storage client for isolated automated tests
     setStorageClientOverride({
       storage: {
-        from: (bucket) => ({
-          upload: async (path, buffer, options) => ({
+        getBucket: async () => ({ data: { public: false } }),
+        from: () => ({
+          upload: async (path) => ({
             data: { path },
             error: null,
           }),
           remove: async (paths) => ({
             data: paths,
-            error: null,
-          }),
-          getBucket: async (name) => ({
-            data: { id: name, name, public: false },
             error: null,
           }),
         }),
@@ -361,7 +362,7 @@ describe('POST /api/tts HTTP Integration & Persistence Tests', () => {
   // 4. SYNTHESIS PIPELINE EXECUTION (AUTHENTICATED)
   // =========================================================================
   describe('Authenticated POST /api/tts Flow & Contract', () => {
-    it('handles authenticated synthesis: returns audio/mpeg on success or provider error without leaking secrets', async () => {
+    it('handles authenticated synthesis: returns audio/mpeg and stores the owned speech', async () => {
       const spoofedForeignUserId = '00000000-0000-0000-0000-000000000000';
       const synthesisText = `SpeechEngine authenticated test ${Date.now()}`;
 
@@ -385,53 +386,42 @@ describe('POST /api/tts HTTP Integration & Persistence Tests', () => {
 
       const contentType = response.headers.get('content-type') || '';
 
-      if (response.status === 200) {
-        // Contract: Success returns raw audio/mpeg binary
-        assert.ok(contentType.includes('audio/mpeg'), `Expected audio/mpeg, got ${contentType}`);
-        const buffer = await response.arrayBuffer();
-        assert.ok(buffer.byteLength > 0, 'Audio response must contain bytes');
+      assert.equal(response.status, 200);
+      // Contract: Success returns raw audio/mpeg binary
+      assert.ok(contentType.includes('audio/mpeg'), `Expected audio/mpeg, got ${contentType}`);
+      const buffer = await response.arrayBuffer();
+      assert.ok(buffer.byteLength > 0, 'Audio response must contain bytes');
 
-        // Verify that the record was persisted with req.user.id and NOT spoofed user_id
-        const checkResult = await query(
-          'SELECT * FROM speeches WHERE text = $1 ORDER BY created_at DESC LIMIT 1;',
-          [synthesisText]
-        );
-        assert.strictEqual(checkResult.rows.length, 1, 'Exactly one speech record must be persisted');
-        const persisted = checkResult.rows[0];
-        assert.strictEqual(persisted.user_id, testUser.id, 'Speech must be owned by authenticated user');
-        assert.notStrictEqual(persisted.user_id, spoofedForeignUserId, 'Spoofed user_id must be ignored');
-        assert.strictEqual(
-          persisted.audio_url,
-          `users/${testUser.id}/speeches/${persisted.id}.mp3`,
-          'audio_url must match deterministic storage path users/<userId>/speeches/<speechId>.mp3'
-        );
-        assert.strictEqual(persisted.duration, null, 'duration must be null');
-        assert.strictEqual(persisted.is_favorite, false, 'is_favorite must default to false');
-        assert.strictEqual(persisted.speed, undefined, 'speed column must not exist in row');
-        assert.strictEqual(persisted.pitch, undefined, 'pitch column must not exist in row');
-        assert.strictEqual(persisted.volume, undefined, 'volume column must not exist in row');
+      // Verify that the record was persisted with req.user.id and NOT spoofed user_id
+      const checkResult = await query(
+        'SELECT * FROM speeches WHERE text = $1 ORDER BY created_at DESC LIMIT 1;',
+        [synthesisText]
+      );
+      assert.strictEqual(checkResult.rows.length, 1, 'Exactly one speech record must be persisted');
+      const persisted = checkResult.rows[0];
+      assert.strictEqual(persisted.user_id, testUser.id, 'Speech must be owned by authenticated user');
+      assert.notStrictEqual(persisted.user_id, spoofedForeignUserId, 'Spoofed user_id must be ignored');
+      assert.strictEqual(
+        persisted.audio_url,
+        `users/${testUser.id}/speeches/${persisted.id}.mp3`,
+        'audio_url must match deterministic storage path users/<userId>/speeches/<speechId>.mp3'
+      );
+      assert.strictEqual(persisted.duration, null, 'duration must be null');
+      assert.strictEqual(persisted.is_favorite, false, 'is_favorite must default to false');
+      assert.strictEqual(persisted.speed, undefined, 'speed column must not exist in row');
+      assert.strictEqual(persisted.pitch, undefined, 'pitch column must not exist in row');
+      assert.strictEqual(persisted.volume, undefined, 'volume column must not exist in row');
 
-        // Contract: Success returns X-Speech-Id header matching persisted record UUID
-        const speechIdHeader = response.headers.get('x-speech-id');
-        assert.ok(speechIdHeader, 'Response must contain X-Speech-Id header');
-        const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-        assert.ok(UUID_REGEX.test(speechIdHeader), `X-Speech-Id must be a valid UUID, got: ${speechIdHeader}`);
-        assert.strictEqual(speechIdHeader, persisted.id, 'X-Speech-Id must match the persisted speech record ID');
+      // Contract: Success returns X-Speech-Id header matching persisted record UUID
+      const speechIdHeader = response.headers.get('x-speech-id');
+      assert.ok(speechIdHeader, 'Response must contain X-Speech-Id header');
+      const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      assert.ok(UUID_REGEX.test(speechIdHeader), `X-Speech-Id must be a valid UUID, got: ${speechIdHeader}`);
+      assert.strictEqual(speechIdHeader, persisted.id, 'X-Speech-Id must match the persisted speech record ID');
 
-        // Verify CORS expose header
-        const exposeHeaders = response.headers.get('access-control-expose-headers') || '';
-        assert.ok(exposeHeaders.toLowerCase().includes('x-speech-id'), 'Access-Control-Expose-Headers must include X-Speech-Id');
-      } else {
-        // Contract: Provider error returns JSON error envelope
-        assert.ok(contentType.includes('application/json'), `Expected application/json, got ${contentType}`);
-        const data = await response.json();
-        assert.strictEqual(data.success, false);
-        assert.strictEqual(typeof data.message, 'string');
-        // Ensure no provider secrets leak in error JSON
-        const rawJson = JSON.stringify(data);
-        assert.strictEqual(rawJson.includes('xi-api-key'), false);
-        assert.strictEqual(rawJson.includes('sk_'), false);
-      }
+      // Verify CORS expose header
+      const exposeHeaders = response.headers.get('access-control-expose-headers') || '';
+      assert.ok(exposeHeaders.toLowerCase().includes('x-speech-id'), 'Access-Control-Expose-Headers must include X-Speech-Id');
     });
 
     it('accepts authorization via Bearer header as secondary fallback', async () => {
@@ -497,13 +487,13 @@ describe('POST /api/tts HTTP Integration & Persistence Tests', () => {
       // Configure mock storage client to simulate upload failure
       setStorageClientOverride({
         storage: {
+          getBucket: async () => ({ data: { public: false } }),
           from: () => ({
             upload: async () => ({
               data: null,
               error: { message: 'Simulated storage bucket outage' },
             }),
             remove: async () => ({ data: [], error: null }),
-            getBucket: async () => ({ data: { id: 'speech-audio' }, error: null }),
           }),
         },
       });
@@ -525,26 +515,25 @@ describe('POST /api/tts HTTP Integration & Persistence Tests', () => {
       const contentType = response.headers.get('content-type') || '';
       assert.ok(contentType.includes('application/json'), `Expected application/json, got ${contentType}`);
 
-      if (response.status === 500) {
-        const data = await response.json();
-        assert.strictEqual(data.success, false);
-        assert.strictEqual(data.message, 'Failed to store generated audio.');
+      assert.equal(response.status, 500);
+      const data = await response.json();
+      assert.strictEqual(data.success, false);
+      assert.strictEqual(data.message, 'Failed to store generated audio.');
 
-        // Compensation verification: DB speech row must have been rolled back / deleted
-        const checkResult = await query(
-          'SELECT * FROM speeches WHERE text = $1;',
-          [uniqueFailureText]
-        );
-        assert.strictEqual(checkResult.rows.length, 0, 'Speech row must be deleted upon storage upload failure');
-      }
+      // Compensation verification: DB speech row must have been rolled back / deleted
+      const checkResult = await query(
+        'SELECT * FROM speeches WHERE text = $1;',
+        [uniqueFailureText]
+      );
+      assert.strictEqual(checkResult.rows.length, 0, 'Speech row must be deleted upon storage upload failure');
 
       // Restore default mock storage client
       setStorageClientOverride({
         storage: {
+          getBucket: async () => ({ data: { public: false } }),
           from: () => ({
             upload: async (path) => ({ data: { path }, error: null }),
             remove: async (paths) => ({ data: paths, error: null }),
-            getBucket: async (name) => ({ data: { id: name, name, public: false }, error: null }),
           }),
         },
       });

@@ -8,7 +8,7 @@ import { Check, Mic } from 'lucide-react';
  */
 export default function AuthHeroPanel({ children }) {
   return (
-    <div className="relative h-screen w-full bg-slate-50 text-slate-900 flex flex-col justify-between overflow-hidden selection:bg-brand-500 selection:text-white">
+    <div className="relative min-h-screen w-full bg-slate-50 text-slate-900 flex flex-col justify-between overflow-x-hidden selection:bg-brand-500 selection:text-white">
       {/* Ambient background glows tailored for light theme */}
       <div className="pointer-events-none absolute -top-40 -left-40 w-[520px] h-[520px] rounded-full bg-brand-200/40 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-40 -right-40 w-[600px] h-[600px] rounded-full bg-indigo-200/40 blur-3xl" />

@@ -41,7 +41,7 @@ export default function App() {
               </ProtectedRoute>
             }
           >
-            <Route path="/" element={<CreateSpeechPage />} />
+            <Route path="/" element={<Navigate to="/create" replace />} />
             <Route path="/create" element={<CreateSpeechPage />} />
             <Route path="/history" element={<HistoryPage />} />
             <Route path="/favorites" element={<FavoritesPage />} />

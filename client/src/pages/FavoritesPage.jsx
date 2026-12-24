@@ -1,15 +1,15 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Star, AlertTriangle, RefreshCw } from 'lucide-react';
 import HistoryItem from '../components/history/HistoryItem';
 import { HistoryItemSkeleton } from '../components/common/Skeleton';
 import Toast from '../components/common/Toast';
-import { ttsService, ApiError } from '../services/api';
+import { ttsService } from '../services/api';
+import { useSpeechHistory } from '../hooks/useSpeechHistory';
 import { useHistoryAudio } from '../hooks/useHistoryAudio';
 
 export default function FavoritesPage() {
-  const [favorites, setFavorites] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [fetchError, setFetchError] = useState(null);
+  const { items: favorites, setItems: setFavorites, isLoading, fetchError, loadMore, hasMore, loadingMore, retry: fetchFavorites } = useSpeechHistory(true);
+
   const [toast, setToast] = useState(null);
 
   // Audio Playback Hook (guarantees single active audio & object URL lifecycle)
@@ -26,35 +26,6 @@ export default function FavoritesPage() {
       });
     },
   });
-
-  // Fetch history from the authenticated API and filter for favorites
-  const fetchFavorites = useCallback(async () => {
-    setIsLoading(true);
-    setFetchError(null);
-    try {
-      const data = await ttsService.getHistory();
-      const items = Array.isArray(data?.items) ? data.items : [];
-      // Source of truth: only records where isFavorite === true
-      setFavorites(items.filter((item) => Boolean(item.isFavorite)));
-    } catch (err) {
-      console.error('[FavoritesPage] Failed to fetch favorites:', err.message);
-      if (err instanceof ApiError && err.status === 401) {
-        setFetchError('Your session has expired. Please log in again.');
-      } else if (err instanceof ApiError && err.isNetworkError) {
-        setFetchError('Unable to connect to the server. Please check your network connection.');
-      } else {
-        setFetchError(err.message || 'Failed to load starred favorites.');
-      }
-      setFavorites([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  // Fetch on mount
-  useEffect(() => {
-    fetchFavorites();
-  }, [fetchFavorites]);
 
   // Auto-dismiss notification toast
   useEffect(() => {
@@ -101,7 +72,7 @@ export default function FavoritesPage() {
             <span>Starred Favorites</span>
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Quick access to your highest rated and pinned speech generations.
+            Quick access to your starred recordings.
           </p>
         </div>
 
@@ -157,6 +128,12 @@ export default function FavoritesPage() {
               Star audio clips from the Create Speech studio or History to access them quickly here.
             </p>
           </div>
+        )}
+        {hasMore && !fetchError && !isLoading && (
+          <button type="button" disabled={loadingMore} onClick={loadMore}
+            className="w-full py-3 text-sm font-semibold text-brand-600 dark:text-brand-400">
+            {loadingMore ? 'Loading…' : 'Load more'}
+          </button>
         )}
       </div>
 

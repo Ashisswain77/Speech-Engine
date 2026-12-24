@@ -236,6 +236,22 @@ describe('Supabase Storage Backend Integration Tests (Phase 1)', () => {
     const validUserId = '11111111-1111-4111-8111-111111111111';
     const validSpeechId = '22222222-2222-4222-8222-222222222222';
 
+    it('refuses to upload if storage is public or privacy cannot be verified', async () => {
+      const { uploadSpeechAudio } = await import('../services/storage.service.js');
+      for (const data of [{ public: true }, {}, null]) {
+        let called = false;
+        const result = await uploadSpeechAudio({
+          userId: validUserId, speechId: validSpeechId, audioBuffer: Buffer.from('fixture'),
+          clientOverride: { storage: {
+            getBucket: async () => ({ data }),
+            from: () => { called = true; },
+          } },
+        });
+        assert.equal(result.success, false);
+        assert.equal(called, false);
+      }
+    });
+
     it('successfully uploads audio buffer and returns storagePath', async () => {
       const { uploadSpeechAudio } = await import('../services/storage.service.js');
       const sampleAudio = Buffer.from('RIFF mock audio buffer content');
@@ -246,6 +262,7 @@ describe('Supabase Storage Backend Integration Tests (Phase 1)', () => {
 
       const mockClient = {
         storage: {
+          getBucket: async () => ({ data: { public: false } }),
           from: (bucket) => {
             assert.strictEqual(bucket, 'speech-audio');
             return {
@@ -315,6 +332,7 @@ describe('Supabase Storage Backend Integration Tests (Phase 1)', () => {
 
       const mockClient = {
         storage: {
+          getBucket: async () => ({ data: { public: false } }),
           from: () => ({
             upload: async () => ({
               data: null,

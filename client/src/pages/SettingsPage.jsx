@@ -9,44 +9,33 @@ import {
   Save,
   Volume2
 } from 'lucide-react';
-import { LANGUAGES, VOICES } from '../components/speech/VoiceSettings';
-import { useTheme } from '../context/ThemeContext';
-import { useAuth } from '../context/AuthContext';
-import { ttsService } from '../services/api';
+import { useVoicePreferences } from '../hooks/useVoicePreferences';
+import { useTheme } from '../context/useTheme';
+import { useAuth } from '../context/useAuth';
 
-function getUserInitials(name, email) {
-  if (name && typeof name === 'string') {
-    const parts = name.trim().split(/\s+/);
-    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-  if (email && typeof email === 'string') return email.slice(0, 2).toUpperCase();
-  return 'SE';
-}
+import { getUserInitials } from '../services/userInitials';
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const { user } = useAuth();
   const [activeSection, setActiveSection] = useState('profile');
-  const [defaultLang, setDefaultLang] = useState('en-US');
-  const [defaultVoice, setDefaultVoice] = useState('sarah');
-  const [audioFormat, setAudioFormat] = useState('mp3');
-  const [sampleRate, setSampleRate] = useState('48000');
-  const [isSaved, setIsSaved] = useState(false);
-  const [languages, setLanguages] = useState(LANGUAGES);
-  const [voices, setVoices] = useState([]);
-
+  const { languages, voices, language, voice, setLanguage, setVoice, loading, save } = useVoicePreferences();
+  const [status, setStatus] = useState('');
   useEffect(() => {
-    ttsService.getVoices().then((data) => {
-      if (data?.languages?.length) setLanguages(data.languages);
-      if (data?.voices?.length) setVoices(data.voices);
-    }).catch(() => {});
-  }, []);
+    if (!status) return;
+    const timer = setTimeout(() => setStatus(''), 2500);
+    return () => clearTimeout(timer);
+  }, [status]);
 
   const handleSave = (e) => {
     e.preventDefault();
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 2500);
+    if (activeSection !== 'defaults' || !voice || loading) return;
+    try {
+      save();
+      setStatus('saved');
+    } catch {
+      setStatus('failed');
+    }
   };
 
   const sections = [
@@ -65,7 +54,7 @@ export default function SettingsPage() {
           <span>Studio Settings</span>
         </h1>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Configure default synthesis parameters, appearance, and audio export settings.
+          Choose your default voice, language and appearance.
         </p>
       </div>
 
@@ -102,18 +91,13 @@ export default function SettingsPage() {
             {activeSection === 'profile' && (
               <div className="space-y-4">
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">Personal Information</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Manage your developer profile and contact details.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Your account details.</p>
 
                 <div className="flex items-center gap-4 pt-2">
                   <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-brand-600 to-indigo-400 text-white font-bold text-xl flex items-center justify-center shadow-md">
                     {getUserInitials(user?.name, user?.email)}
                   </div>
-                  <div>
-                    <button type="button" className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors">
-                      Change Avatar
-                    </button>
-                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">JPG, PNG or GIF up to 2MB</p>
-                  </div>
+
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
@@ -121,8 +105,8 @@ export default function SettingsPage() {
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Full Name</label>
                     <input
                       type="text"
-                      key={`name-${user?.id || 'guest'}`}
-                      defaultValue={user?.name || ''}
+                      readOnly
+                      value={user?.name || ''}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-brand-500 focus:outline-none"
                     />
                   </div>
@@ -130,8 +114,8 @@ export default function SettingsPage() {
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Email Address</label>
                     <input
                       type="email"
-                      key={`email-${user?.id || 'guest'}`}
-                      defaultValue={user?.email || ''}
+                      readOnly
+                      value={user?.email || ''}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-brand-500 focus:outline-none"
                     />
                   </div>
@@ -187,8 +171,8 @@ export default function SettingsPage() {
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Default Language</label>
                     <select
-                      value={defaultLang}
-                      onChange={(e) => setDefaultLang(e.target.value)}
+                      value={language.id}
+                      onChange={(e) => setLanguage(e.target.value)}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-brand-500 focus:outline-none"
                     >
                       {languages.map((l) => (
@@ -200,14 +184,11 @@ export default function SettingsPage() {
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Default Voice</label>
                     <select
-                      value={defaultVoice}
-                      onChange={(e) => setDefaultVoice(e.target.value)}
+                      value={voice?.id ?? ''}
+                      onChange={(e) => setVoice(e.target.value)}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-brand-500 focus:outline-none"
                     >
-                      {(voices.length > 0
-                        ? voices.filter((v) => v.language === defaultLang || v.supportedLanguages?.includes(defaultLang))
-                        : (VOICES[defaultLang] || VOICES['en-US'])
-                      ).map((v) => (
+                      {voices.map((v) => (
                         <option key={v.id} value={v.id}>{v.name} ({v.gender})</option>
                       ))}
                     </select>
@@ -220,52 +201,25 @@ export default function SettingsPage() {
             {activeSection === 'audio' && (
               <div className="space-y-4">
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">Audio Export Configuration</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Fine-tune master audio bitrate and file format outputs.</p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">File Format</label>
-                    <select
-                      value={audioFormat}
-                      onChange={(e) => setAudioFormat(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-brand-500 focus:outline-none"
-                    >
-                      <option value="mp3">MP3 (Universal, recommended)</option>
-                      <option value="wav">WAV (Lossless 24-bit PCM)</option>
-                      <option value="aac">AAC (Modern streaming)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Sample Rate</label>
-                    <select
-                      value={sampleRate}
-                      onChange={(e) => setSampleRate(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-sm text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-brand-500 focus:outline-none"
-                    >
-                      <option value="48000">48,000 Hz (Broadcast Quality)</option>
-                      <option value="44100">44,100 Hz (CD Audio)</option>
-                      <option value="24000">24,000 Hz (Low Bandwidth)</option>
-                    </select>
-                  </div>
-                </div>
+                <p className="text-sm text-slate-600 dark:text-slate-300">Recordings are exported as MP3 at 44.1 kHz and 128 kbps.</p>
               </div>
             )}
 
             {/* Save Buttons Bar — only for sections requiring saving changes */}
-            {activeSection !== 'appearance' && (
+            {activeSection === 'defaults' && (
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                {isSaved ? (
+                {status === 'saved' ? (
                   <span className="inline-flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
                     <Check className="w-4 h-4" />
                     Preferences updated successfully
                   </span>
                 ) : (
-                  <span className="text-xs text-slate-400 dark:text-slate-500">Settings will apply to future speech sessions.</span>
+                  <span className="text-xs text-slate-400 dark:text-slate-500">{status === 'failed' ? 'Could not save. Check browser storage permissions.' : 'Defaults apply on this browser.'}</span>
                 )}
 
                 <button
                   type="submit"
+                  disabled={loading || !voice}
                   className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors"
                 >
                   <Save className="w-3.5 h-3.5" />

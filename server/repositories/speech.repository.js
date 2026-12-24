@@ -109,31 +109,27 @@ export async function findSpeechById(id) {
   return formatSpeechRecord(result.rows[0]);
 }
 
-/**
- * Retrieve all speech records belonging to a specific user.
- *
- * @param {string} userId - Authoritative authenticated user UUID
- * @returns {Promise<object[]>} Array of formatted speech records, newest first
- */
-export async function findSpeechesByUserId(userId) {
+// Keep PostgreSQL microseconds in the cursor so tied timestamps and row
+// deletion between requests do not cause skipped or repeated clips.
+export async function findSpeechesByUserId(userId, { before, id, favorites } = {}) {
+  const pageSize = 50;
   const sql = `
-    SELECT
-      id,
-      user_id,
-      text,
-      language,
-      voice,
-      audio_url,
-      duration,
-      is_favorite,
-      created_at,
-      updated_at
+    SELECT id, user_id, text, language, voice, audio_url, duration,
+           is_favorite, created_at, updated_at,
+           to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time
     FROM speeches
     WHERE user_id = $1
-    ORDER BY created_at DESC;
+      AND ($2::timestamptz IS NULL OR (created_at, id) < ($2, $3::uuid))
+      AND (NOT $4::boolean OR is_favorite)
+    ORDER BY created_at DESC, id DESC
+    LIMIT $5;
   `;
-  const result = await query(sql, [userId]);
-  return result.rows.map(formatSpeechRecord);
+  const { rows } = await query(sql, [userId, before ?? null, id ?? null, favorites === 'true', pageSize + 1]);
+  const last = rows[pageSize - 1];
+  return {
+    items: rows.slice(0, pageSize).map(formatSpeechRecord),
+    nextCursor: rows.length > pageSize ? { before: last.cursor_time, id: last.id } : null,
+  };
 }
 
 /**
@@ -282,14 +278,3 @@ export async function getSpeechAudioReferenceByIdAndUserId(speechId, userId) {
     audioUrl: row.audio_url,
   };
 }
-
-export default {
-  formatSpeechRecord,
-  createSpeech,
-  findSpeechById,
-  findSpeechesByUserId,
-  deleteSpeechByIdAndUserId,
-  updateSpeechFavoriteByIdAndUserId,
-  updateSpeechAudioUrlByIdAndUserId,
-  getSpeechAudioReferenceByIdAndUserId,
-};

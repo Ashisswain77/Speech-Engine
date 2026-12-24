@@ -7,7 +7,7 @@ This document defines the security requirements and controls enforced across the
 ### 1. Secrets Management
 - **Never expose API keys or secrets in React/client-side code.** All secrets stay in `server/.env` (gitignored).
 - **Never commit `.env` files.** Only `.env.example` templates (with empty values) are tracked.
-- **Keep secrets only in environment variables.** Access them exclusively via `config/env.js`.
+- **Keep secrets only in environment variables.** Read service configuration through `config/env.js`.
 
 ### 2. Input Validation (Server-Side)
 - **Never trust frontend data.** All inputs are validated server-side in `tts.service.js`.
@@ -21,7 +21,7 @@ This document defines the security requirements and controls enforced across the
 - **Global API limiter:** 100 requests per 15-minute window per IP (all `/api/*` routes).
 - **TTS-specific limiter:** 10 requests per 1-minute window per IP (`POST /api/tts`).
 - Limits are configurable via environment variables (`RATE_LIMIT_*`).
-- Prevents TTS abuse and excessive ElevenLabs API consumption.
+- Auth requests are limited to 15 per 15 minutes. Limits use process-local counters.
 
 ### 4. CORS
 - **CORS is restricted to allowed origins only** — never use wildcard (`*`).
@@ -34,16 +34,16 @@ This document defines the security requirements and controls enforced across the
 - **Use HTTPS in production.** TLS termination should be handled at the reverse proxy / load balancer layer.
 
 ### 7. Audio Data
-- **No permanent audio storage.** Audio is returned as in-memory buffers and never written to disk.
+- **Private storage.** Audio persists in a private Supabase bucket until deleted. The API verifies ownership and serves audio through an authenticated route.
 - **`Cache-Control: no-store`** is set on all audio responses.
 - Client blob URLs are revoked on component unmount to prevent memory leaks.
 
 ### 8. Error Handling
-- **Stack traces are hidden in production.** Only generic error messages are returned for 5xx errors.
+- **Client errors exclude stack traces.** The API maps service failures to controlled messages.
 - **API keys are never included in error messages.** Provider errors are mapped to safe messages.
 
 ### 9. Body Size Limits
-- **JSON body limit: 16KB.** Prevents memory exhaustion from oversized payloads.
+- **The JSON body limit is 32 KiB.** Prevents memory exhaustion from oversized payloads.
 
 ## Security Review Checklist
 
@@ -58,7 +58,7 @@ Use this checklist when reviewing any PR or code change:
 - [ ] Rate limiting not weakened or bypassed
 - [ ] CORS not opened to wildcard
 - [ ] Error messages don't leak secrets or stack traces in production
-- [ ] No permanent audio file storage introduced
+- [ ] Uploads require a private bucket and owned storage paths
 - [ ] HTTPS enforced for any production URLs
 
 ## Environment Variables (Security-Related)
@@ -71,3 +71,10 @@ Use this checklist when reviewing any PR or code change:
 | `RATE_LIMIT_GLOBAL_WINDOW_MS` | Global rate limit window (ms) | `900000` (15 min) |
 | `RATE_LIMIT_TTS_MAX` | Max TTS requests per window | `10` |
 | `RATE_LIMIT_TTS_WINDOW_MS` | TTS rate limit window (ms) | `60000` (1 min) |
+
+## Deployment checks
+
+- Configure exact origins, HTTPS and the trusted proxy addresses for each deployment. Review the [Express proxy guidance](https://expressjs.com/en/guide/behind-proxies.html).
+- Require verified PostgreSQL TLS. The public [Supabase root certificate](https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt) in `server/config/supabase-ca.crt` expires on 26 April 2031. Verify replacement certificates against [Supabase's SSL setup](https://supabase.com/docs/guides/platform/ssl-enforcement) during rotation.
+- Keep [row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security) enabled and public API roles off private tables. The server must scope reads and writes to the authenticated user.
+- bcrypt passwords are limited to 72 UTF-8 bytes. See [OWASP password storage guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).

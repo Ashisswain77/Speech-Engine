@@ -2,23 +2,11 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Menu, ChevronDown } from 'lucide-react';
 import ProfileMenu from './ProfileMenu';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 
-function getUserInitials(name, email) {
-  if (name && typeof name === 'string') {
-    const parts = name.trim().split(/\s+/);
-    if (parts.length >= 2) {
-      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    }
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-  if (email && typeof email === 'string') {
-    return email.slice(0, 2).toUpperCase();
-  }
-  return 'SE';
-}
+import { getUserInitials } from '../../services/userInitials';
 
-export default function Header({ onToggleSidebar, isSidebarOpen, onSelectTab }) {
+export default function Header({ onToggleSidebar, isSidebarOpen }) {
   const { user } = useAuth();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
 
@@ -44,10 +32,7 @@ export default function Header({ onToggleSidebar, isSidebarOpen, onSelectTab }) 
       {/* Center: Website Name only (no icon image) */}
       <div className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center">
         <Link 
-          to="/"
-          onClick={() => {
-            if (onSelectTab) onSelectTab('create');
-          }}
+          to="/create"
           className="focus:outline-none focus:ring-2 focus:ring-brand-500 rounded-lg px-2 py-1 transition-all hover:scale-105 active:scale-95"
         >
           <span className="font-display text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
@@ -95,7 +80,7 @@ export default function Header({ onToggleSidebar, isSidebarOpen, onSelectTab }) 
           {showProfileMenu && (
             <ProfileMenu 
               onClose={() => setShowProfileMenu(false)} 
-              onSelectTab={onSelectTab}
+
             />
           )}
         </div>

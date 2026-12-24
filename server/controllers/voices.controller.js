@@ -25,5 +25,3 @@ export const getVoices = async (req, res, next) => {
     next(err);
   }
 };
-
-export default { getVoices };

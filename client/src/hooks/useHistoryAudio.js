@@ -20,6 +20,7 @@ export function useHistoryAudio({ onError } = {}) {
   const [playingItemId, setPlayingItemId] = useState(null);
   const [loadingAudioItemId, setLoadingAudioItemId] = useState(null);
 
+  const requestRef = useRef(null);
   const audioRef = useRef(null);
   const currentAudioItemIdRef = useRef(null);
   const activeBlobUrlRef = useRef(null);
@@ -34,6 +35,8 @@ export function useHistoryAudio({ onError } = {}) {
    * Fully stops audio playback, detaches listeners, revokes object URL, and resets state.
    */
   const stopAudio = useCallback(() => {
+    requestRef.current?.abort();
+    requestRef.current = null;
     if (audioRef.current) {
       try {
         audioRef.current.pause();
@@ -115,13 +118,14 @@ export function useHistoryAudio({ onError } = {}) {
       try {
         setLoadingAudioItemId(speechId);
         await audioRef.current.play();
-        setPlayingItemId(speechId);
+        if (currentAudioItemIdRef.current === speechId) setPlayingItemId(speechId);
         return;
       } catch (err) {
+        if (currentAudioItemIdRef.current !== speechId) return;
         console.warn('[HistoryAudio] Resume failed, reloading speech audio:', err.message);
         stopAudio();
       } finally {
-        setLoadingAudioItemId(null);
+        if (currentAudioItemIdRef.current === speechId) setLoadingAudioItemId(null);
       }
     }
 
@@ -129,16 +133,18 @@ export function useHistoryAudio({ onError } = {}) {
     // Stop previous audio and revoke existing Object URL immediately
     stopAudio();
 
+    const request = new AbortController();
+    requestRef.current = request;
     // Mark as current target and enter loading state
     currentAudioItemIdRef.current = speechId;
     setLoadingAudioItemId(speechId);
 
     try {
       // 5. Fetch private audio binary as a Blob from the authenticated backend
-      const audioBlob = await getSpeechAudio(speechId);
+      const audioBlob = await getSpeechAudio(speechId, request.signal);
 
       // Verify the user hasn't switched to another item while the request was in flight
-      if (currentAudioItemIdRef.current !== speechId) {
+      if (request.signal.aborted) {
         return;
       }
 
@@ -151,20 +157,20 @@ export function useHistoryAudio({ onError } = {}) {
       audioRef.current = audio;
 
       audio.onplaying = () => {
-        if (currentAudioItemIdRef.current === speechId) {
+        if (!request.signal.aborted) {
           setLoadingAudioItemId(null);
           setPlayingItemId(speechId);
         }
       };
 
       audio.onpause = () => {
-        if (currentAudioItemIdRef.current === speechId) {
+        if (!request.signal.aborted) {
           setPlayingItemId(null);
         }
       };
 
       audio.onended = () => {
-        if (currentAudioItemIdRef.current === speechId) {
+        if (!request.signal.aborted) {
           setPlayingItemId(null);
           if (audioRef.current) {
             audioRef.current.currentTime = 0;
@@ -173,7 +179,7 @@ export function useHistoryAudio({ onError } = {}) {
       };
 
       audio.onerror = () => {
-        if (currentAudioItemIdRef.current === speechId) {
+        if (!request.signal.aborted) {
           stopAudio();
           const errorMsg = 'Playback error: Audio file could not be played.';
           if (onErrorRef.current) onErrorRef.current(errorMsg);
@@ -184,7 +190,7 @@ export function useHistoryAudio({ onError } = {}) {
       await audio.play();
     } catch (err) {
       // Only process error if this request is still the active speech request
-      if (currentAudioItemIdRef.current === speechId) {
+      if (!request.signal.aborted) {
         stopAudio();
 
         let friendlyMessage = 'Unable to play audio recording.';
@@ -207,7 +213,7 @@ export function useHistoryAudio({ onError } = {}) {
         }
       }
     } finally {
-      if (currentAudioItemIdRef.current === speechId) {
+      if (!request.signal.aborted) {
         setLoadingAudioItemId(null);
       }
     }

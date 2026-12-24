@@ -1,15 +1,15 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { History, AlertTriangle, RefreshCw } from 'lucide-react';
 import HistoryItem from '../components/history/HistoryItem';
 import { HistoryItemSkeleton } from '../components/common/Skeleton';
 import Toast from '../components/common/Toast';
 import { ttsService, ApiError } from '../services/api';
+import { useSpeechHistory } from '../hooks/useSpeechHistory';
 import { useHistoryAudio } from '../hooks/useHistoryAudio';
 
 export default function HistoryPage() {
-  const [items, setItems] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [fetchError, setFetchError] = useState(null);
+  const { items, setItems, isLoading, fetchError, loadMore, hasMore, loadingMore, retry: fetchHistory } = useSpeechHistory();
+
 
   // Delete confirmation & Toast state
   const [itemToDelete, setItemToDelete] = useState(null);
@@ -30,33 +30,6 @@ export default function HistoryPage() {
       });
     },
   });
-
-  // Fetch history from the authenticated API
-  const fetchHistory = useCallback(async () => {
-    setIsLoading(true);
-    setFetchError(null);
-    try {
-      const data = await ttsService.getHistory();
-      setItems(Array.isArray(data?.items) ? data.items : []);
-    } catch (err) {
-      console.error('[HistoryPage] Failed to fetch history:', err.message);
-      if (err instanceof ApiError && err.status === 401) {
-        setFetchError('Your session has expired. Please log in again.');
-      } else if (err instanceof ApiError && err.isNetworkError) {
-        setFetchError('Unable to connect to the server. Please check your network connection.');
-      } else {
-        setFetchError(err.message || 'Failed to load speech history.');
-      }
-      setItems([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  // Fetch on mount
-  useEffect(() => {
-    fetchHistory();
-  }, [fetchHistory]);
 
   // Close delete modal on Escape key
   useEffect(() => {
@@ -267,6 +240,12 @@ export default function HistoryPage() {
               Synthesize your first voiceover from the Create Speech studio.
             </p>
           </div>
+        )}
+        {hasMore && !fetchError && !isLoading && (
+          <button type="button" disabled={loadingMore} onClick={loadMore}
+            className="w-full py-3 text-sm font-semibold text-brand-600 dark:text-brand-400">
+            {loadingMore ? 'Loading…' : 'Load more'}
+          </button>
         )}
       </div>
 

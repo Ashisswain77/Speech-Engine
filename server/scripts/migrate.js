@@ -48,7 +48,7 @@ async function runMigrations() {
       files = await fs.readdir(MIGRATIONS_DIR);
     } catch (err) {
       console.error(`[MIGRATE] Could not read migrations directory (${MIGRATIONS_DIR}): ${err.message}`);
-      process.exit(1);
+      throw err;
     }
 
     const migrationFiles = files
@@ -89,9 +89,9 @@ async function runMigrations() {
     }
 
     console.log('[MIGRATE] All pending migrations executed successfully.');
-  } catch (err) {
+  } catch {
     console.error('[MIGRATE] Migration process aborted due to an error.');
-    process.exit(1);
+    process.exitCode = 1;
   } finally {
     if (client) {
       client.release();

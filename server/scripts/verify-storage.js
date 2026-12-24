@@ -8,6 +8,10 @@ console.log(`Supabase URL: ${config.supabase.url || '(not set in server/.env)'}`
 try {
   const result = await verifyStorageHealth();
 
+  if (result.ok && result.exists && result.metadata?.isPublic !== false) {
+    console.error('The configured storage bucket must be private.');
+    process.exit(1);
+  }
   if (result.ok && result.exists) {
     console.log('----------------------------------------------------');
     console.log('SUCCESS: Connected to Supabase Storage!');

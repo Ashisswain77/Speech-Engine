@@ -1,16 +1,9 @@
-# React + Vite
+# Speech Engine client
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Run `npm ci` in this directory and start the [API](../server/README.md). Run `npm run dev` and open [localhost:5173](http://localhost:5173). The local proxy forwards /api to 127.0.0.1 on port 5000.
 
-Currently, two official plugins are available:
+Leave `VITE_API_BASE_URL` empty for the proxy. Values prefixed with VITE_ are public. Keep database, storage and ElevenLabs keys on the server.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Voice defaults are stored per account in this browser. The theme applies to the browser. Recordings and history are fetched through authenticated API routes.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Run `npm test` for page rendering tests, `npm run lint` for static checks and `npm run build` for the production bundle.

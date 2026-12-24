@@ -9,24 +9,12 @@ import {
   Moon,
   Loader2
 } from 'lucide-react';
-import { useTheme } from '../../context/ThemeContext';
-import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/useTheme';
+import { useAuth } from '../../context/useAuth';
 
-function getUserInitials(name, email) {
-  if (name && typeof name === 'string') {
-    const parts = name.trim().split(/\s+/);
-    if (parts.length >= 2) {
-      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    }
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-  if (email && typeof email === 'string') {
-    return email.slice(0, 2).toUpperCase();
-  }
-  return 'SE';
-}
+import { getUserInitials } from '../../services/userInitials';
 
-export default function ProfileMenu({ onClose, onSelectTab }) {
+export default function ProfileMenu({ onClose }) {
   const { theme, toggleTheme } = useTheme();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -36,14 +24,18 @@ export default function ProfileMenu({ onClose, onSelectTab }) {
   const displayEmail = user?.email || '';
   const initials = getUserInitials(user?.name, user?.email);
 
+  const [logoutError, setLogoutError] = useState(false);
   const handleLogout = async () => {
     setIsLoggingOut(true);
     try {
+      setLogoutError(false);
       await logout();
+      onClose();
+      navigate('/login', { replace: true });
+    } catch {
+      setLogoutError(true);
     } finally {
       setIsLoggingOut(false);
-      onClose();
-      navigate('/login');
     }
   };
 
@@ -152,10 +144,7 @@ export default function ProfileMenu({ onClose, onSelectTab }) {
         <div className="space-y-1">
           <Link
             to="/settings"
-            onClick={() => {
-              if (onSelectTab) onSelectTab('settings');
-              onClose();
-            }}
+            onClick={onClose}
             className="group w-full flex items-center justify-between p-2 rounded-xl text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-all duration-150"
           >
             <div className="flex items-center gap-3">
@@ -167,7 +156,7 @@ export default function ProfileMenu({ onClose, onSelectTab }) {
                   User Profile
                 </p>
                 <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                  Account details & security
+                  Account details
                 </p>
               </div>
             </div>
@@ -176,10 +165,7 @@ export default function ProfileMenu({ onClose, onSelectTab }) {
 
           <Link
             to="/settings"
-            onClick={() => {
-              if (onSelectTab) onSelectTab('settings');
-              onClose();
-            }}
+            onClick={onClose}
             className="group w-full flex items-center justify-between p-2 rounded-xl text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-all duration-150"
           >
             <div className="flex items-center gap-3">
@@ -191,7 +177,7 @@ export default function ProfileMenu({ onClose, onSelectTab }) {
                   Settings & Preferences
                 </p>
                 <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                  Voice defaults & export format
+                  Voice defaults and appearance
                 </p>
               </div>
             </div>
@@ -201,6 +187,7 @@ export default function ProfileMenu({ onClose, onSelectTab }) {
 
         {/* Log Out Action Button */}
         <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800/80 mt-1.5">
+          {logoutError && <p role="alert" className="p-2 text-xs text-red-600">Logout failed. Check your connection and retry.</p>}
           <button
             type="button"
             onClick={handleLogout}

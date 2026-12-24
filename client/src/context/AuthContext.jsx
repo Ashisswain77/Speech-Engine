@@ -1,33 +1,15 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { authService } from '../services/api';
 
-const AuthContext = createContext(null);
+import { AuthContext } from './useAuth';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Bootstrap authentication status on initial application startup
-  const refreshUser = useCallback(async () => {
-    try {
-      const res = await authService.getCurrentUser();
-      if (res?.success && res?.data) {
-        setUser(res.data);
-        return res.data;
-      }
-      setUser(null);
-      return null;
-    } catch {
-      // A 401 Unauthorized or guest state from /me is normal, not an application crash
-      setUser(null);
-      return null;
-    }
-  }, []);
-
   useEffect(() => {
     let isMounted = true;
     (async () => {
-      setIsLoading(true);
       try {
         const res = await authService.getCurrentUser();
         if (isMounted) {
@@ -72,13 +54,9 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
-    try {
-      await authService.logout();
-    } catch (err) {
-      console.warn('Logout API warning:', err.message);
-    } finally {
-      setUser(null);
-    }
+    const res = await authService.logout();
+    if (!res?.success) throw new Error('Logout failed.');
+    setUser(null);
   }, []);
 
   const value = {
@@ -88,7 +66,6 @@ export function AuthProvider({ children }) {
     login,
     register,
     logout,
-    refreshUser,
   };
 
   return (
@@ -97,13 +74,3 @@ export function AuthProvider({ children }) {
     </AuthContext.Provider>
   );
 }
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
-}
-
-export default AuthContext;

@@ -1,11 +1,12 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 
-const ThemeContext = createContext();
+import { ThemeContext } from './useTheme';
 
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
     // 1. Check saved localStorage
-    const savedTheme = localStorage.getItem('vocalis_theme');
+    let savedTheme;
+    try { savedTheme = localStorage.getItem('vocalis_theme'); } catch { /* storage disabled */ }
     if (savedTheme === 'dark' || savedTheme === 'light') {
       return savedTheme;
     }
@@ -23,7 +24,7 @@ export function ThemeProvider({ children }) {
     } else {
       root.classList.remove('dark');
     }
-    localStorage.setItem('vocalis_theme', theme);
+    try { localStorage.setItem('vocalis_theme', theme); } catch { /* keep in memory */ }
   }, [theme]);
 
   const toggleTheme = () => {
@@ -35,12 +36,4 @@ export function ThemeProvider({ children }) {
       {children}
     </ThemeContext.Provider>
   );
-}
-
-export function useTheme() {
-  const context = useContext(ThemeContext);
-  if (!context) {
-    throw new Error('useTheme must be used within a ThemeProvider');
-  }
-  return context;
 }
